@@ -39,7 +39,7 @@
             'ruta'   => 'inventario.index',
             'icono'  => 'bi-pc-display',
             'titulo' => 'Inventario',
-            'texto'  => 'Dispositivos, resguardantes, verificación y revisión.',
+            'texto'  => 'Dispositivos y consumibles: resguardo, existencias y verificación.',
             'roles'  => ['Super Usuario'],
         ],
         [
