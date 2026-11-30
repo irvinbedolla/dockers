@@ -276,8 +276,11 @@ class InventarioConsumiblesController extends Controller
 
     public function exportar()
     {
-        $consumibles = InventarioConsumible::with('verificador:id,name')->orderBy('id')->get();
-        $movimientos = InventarioConsumibleMovimiento::with('consumible:id,descripcion,marca,modelo,unidad')->orderBy('id')->get();
+        // Sólo lo verificado (y los movimientos de eso): el Excel es el inventario oficial.
+        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
+        $movimientos = InventarioConsumibleMovimiento::with('consumible:id,descripcion,marca,modelo,unidad')
+            ->whereIn('consumible_id', $consumibles->pluck('id'))
+            ->orderBy('id')->get();
 
         return Excel::download(new InventarioConsumiblesExport($consumibles, $movimientos),
             'inventario_consumibles_'.now()->format('Y-m-d_His').'.xlsx');

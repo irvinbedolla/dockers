@@ -46,8 +46,8 @@
                 <button type="button" class="btn btn-light js-historial" data-titulo="Historial del inventario">
                     <i class="bi bi-clock-history"></i> Historial
                 </button>
-                <a href="{{ route('inventario.exportar') }}" class="btn btn-light">
-                    <i class="bi bi-file-earmark-excel"></i> Exportar a Excel
+                <a href="{{ route('inventario.exportar') }}" class="btn btn-light" title="El Excel incluye sólo lo que está verificado">
+                    <i class="bi bi-file-earmark-excel"></i> Exportar verificados
                 </a>
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#inv-modal-nuevo">
                     <i class="bi bi-plus-lg"></i> Nuevo dispositivo
