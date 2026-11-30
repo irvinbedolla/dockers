@@ -4,16 +4,9 @@ namespace App\Exports;
 
 use App\Models\InventarioConsumibleMovimiento;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithTitle;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /** Hoja "Movimientos" del Excel de consumibles: entradas, salidas y ajustes (no las ediciones de datos). */
-class InventarioConsumiblesMovimientosSheet implements FromArray, WithHeadings, WithTitle, ShouldAutoSize, WithStyles, WithStrictNullComparison
+class InventarioConsumiblesMovimientosSheet extends InventarioHojaFormato
 {
     public function __construct(private Collection $movimientos)
     {
@@ -24,12 +17,33 @@ class InventarioConsumiblesMovimientosSheet implements FromArray, WithHeadings, 
         return 'Movimientos';
     }
 
-    public function headings(): array
+    protected function subtitulo(): string
     {
-        return ['Fecha', 'Consumible', 'Movimiento', 'Cantidad', 'Existencia antes', 'Existencia después', 'Unidad', 'Entregado a', 'Nota', 'Registró'];
+        return 'MOVIMIENTOS DE CONSUMIBLES';
     }
 
-    public function array(): array
+    protected function columnas(): array
+    {
+        return [
+            'FECHA'              => 15,
+            'CONSUMIBLE'         => 36,
+            'MOVIMIENTO'         => 12,
+            'CANTIDAD'           => 10,
+            'EXISTENCIA ANTES'   => 11,
+            'EXISTENCIA DESPUÉS' => 11,
+            'UNIDAD'             => 10,
+            'ENTREGADO A'        => 22,
+            'NOTA'               => 40,
+            'REGISTRÓ'           => 22,
+        ];
+    }
+
+    protected function columnasNumericas(): array
+    {
+        return ['D', 'E', 'F'];
+    }
+
+    protected function filas(): array
     {
         return $this->movimientos
             ->whereIn('movimiento', ['alta', 'entrada', 'salida', 'ajuste'])
@@ -39,7 +53,7 @@ class InventarioConsumiblesMovimientosSheet implements FromArray, WithHeadings, 
                 return [
                     $m->created_at->format('d/m/Y H:i'),
                     $c ? trim($c->descripcion.' '.$c->marca.' '.$c->modelo) : '#'.$m->consumible_id,
-                    InventarioConsumibleMovimiento::MOVIMIENTOS[$m->movimiento] ?? $m->movimiento,
+                    mb_strtoupper(InventarioConsumibleMovimiento::MOVIMIENTOS[$m->movimiento] ?? $m->movimiento),
                     $m->cantidad,
                     $m->existencia_antes,
                     $m->existencia_despues,
@@ -49,13 +63,5 @@ class InventarioConsumiblesMovimientosSheet implements FromArray, WithHeadings, 
                     $m->user_nombre ?? '',
                 ];
             })->values()->all();
-    }
-
-    public function styles(Worksheet $sheet): array
-    {
-        $sheet->freezePane('A2');
-        $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
-
-        return [1 => ['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '496163']]]];
     }
 }

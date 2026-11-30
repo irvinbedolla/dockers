@@ -203,7 +203,8 @@ class InventarioController extends Controller
 
     public function exportar()
     {
-        $dispositivos = InventarioDispositivo::with('verificador:id,name')->orderBy('id')->get();
+        // Sólo lo verificado: el Excel es el inventario oficial, lo pendiente de revisar no sale.
+        $dispositivos = InventarioDispositivo::where('verificado', true)->orderBy('id')->get();
 
         return Excel::download(new InventarioExport($dispositivos), 'inventario_'.now()->format('Y-m-d_His').'.xlsx');
     }
