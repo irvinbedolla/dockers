@@ -4,18 +4,11 @@ namespace App\Exports;
 
 use App\Models\InventarioConsumible;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithTitle;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-/** Hoja "Existencias" del Excel de consumibles. */
-class InventarioConsumiblesSheet implements FromArray, WithHeadings, WithTitle, ShouldAutoSize, WithStyles, WithStrictNullComparison
+/** Hoja "Existencias" del Excel de consumibles: sólo los verificados, con el formato oficial de inventario. */
+class InventarioConsumiblesSheet extends InventarioHojaFormato
 {
-    private const NIVELES = ['ok' => 'Suficiente', 'bajo' => 'Por agotarse', 'agotado' => 'Agotado'];
+    private const NIVELES = ['ok' => 'SUFICIENTE', 'bajo' => 'POR AGOTARSE', 'agotado' => 'AGOTADO'];
 
     public function __construct(private Collection $consumibles)
     {
@@ -26,39 +19,40 @@ class InventarioConsumiblesSheet implements FromArray, WithHeadings, WithTitle, 
         return 'Existencias';
     }
 
-    public function headings(): array
+    protected function subtitulo(): string
     {
-        return ['#', 'Descripción', 'Marca', 'Modelo', 'Existencia', 'Unidad', 'Mínimo', 'Nivel', 'Ubicación física',
-            'Persona a cargo', 'Puesto', 'Observaciones', 'Verificado', 'Verificado por', 'Fecha de verificación', 'Última modificación'];
+        return 'INVENTARIO DE CONSUMIBLES';
     }
 
-    public function array(): array
+    protected function columnas(): array
+    {
+        return [
+            'EXISTENCIA'                => 12,
+            'DESCRIPCIÓN'               => 36,
+            'MARCA'                     => 14,
+            'MODELO'                    => 14,
+            'MÍNIMO'                    => 10,
+            'NIVEL DE EXISTENCIA'       => 14,
+            'UBICACIÓN FÍSICA'          => 14,
+            'NOMBRE PERSONA A CARGO'    => 20,
+            'PUESTO PERSONA A CARGO'    => 20,
+            'OBSERVACIONES ADICIONALES' => 50,
+        ];
+    }
+
+    protected function filas(): array
     {
         return $this->consumibles->map(fn (InventarioConsumible $c) => [
-            $c->id,
+            $c->cantidad.' '.$c->unidad,
             $c->descripcion,
             $c->marca ?? '',
             $c->modelo ?? '',
-            $c->cantidad,
-            $c->unidad,
-            $c->minimo ?? '',
+            $c->minimo !== null ? $c->minimo.' '.$c->unidad : '',
             self::NIVELES[$c->nivel()],
             $c->ubicacion,
             $c->responsable_nombre ?? '',
             $c->responsable_puesto ?? '',
             $c->observaciones ?? '',
-            $c->verificado ? 'Sí' : 'No',
-            $c->verificado ? ($c->verificador->name ?? '') : '',
-            $c->verificado_at?->format('d/m/Y H:i') ?? '',
-            $c->updated_at?->format('d/m/Y H:i') ?? '',
         ])->all();
-    }
-
-    public function styles(Worksheet $sheet): array
-    {
-        $sheet->freezePane('A2');
-        $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
-
-        return [1 => ['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '496163']]]];
     }
 }
