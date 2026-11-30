@@ -49,12 +49,8 @@ class HomeController extends Controller
         $horaLimite = now()->subMinutes(5)->format('H:i:s');
         $horaInicio = now()->subMinutes(60)->format('H:i:s');
         $horaFinal =  now()->addMinutes(60)->format('H:i:s');
-        $expiradas = Recepcion::
-        where('fecha',$fecha_actual)
-        ->where('delegacion','Morelia')
-        ->where('estatus', 'pendiente')
-        ->where('hora', '<=', $horaLimite)
-        ->update(['estatus' => 'expirada']); 
+        // Con la tolerancia de cada cita (media hora en los turnos de ventanilla "al momento").
+        $expiradas = \App\Support\ValidadorCita::expirarVencidas('Morelia'); 
 
         $cumplimientos = Pagos::
         where('pago_solicitud.fecha',$fecha_actual)
@@ -109,12 +105,8 @@ class HomeController extends Controller
         $horaLimite = now()->subMinutes(5)->format('H:i:s');
         $horaInicio = now()->subMinutes(60)->format('H:i:s');
         $horaFinal =  now()->addMinutes(60)->format('H:i:s');
-        $expiradas = Recepcion::
-        where('fecha',$fecha_actual)
-        ->where('delegacion','Uruapan')
-        ->where('estatus', 'pendiente')
-        ->where('hora', '<=', $horaLimite)
-        ->update(['estatus' => 'expirada']);
+        // Con la tolerancia de cada cita (media hora en los turnos de ventanilla "al momento").
+        $expiradas = \App\Support\ValidadorCita::expirarVencidas('Uruapan');
        
         $cumplimientos = Pagos::where('pago_solicitud.fecha',$fecha_actual)
         ->join('seer_general','seer_general.id','pago_solicitud.id_solicitud')
@@ -168,12 +160,8 @@ class HomeController extends Controller
         $horaLimite = now()->subMinutes(5)->format('H:i:s');
         $horaInicio = now()->subMinutes(60)->format('H:i:s');
         $horaFinal =  now()->addMinutes(60)->format('H:i:s');
-        $expiradas = Recepcion::
-        where('fecha',$fecha_actual)
-        ->where('delegacion','Zamora')
-        ->where('estatus', 'pendiente')
-        ->where('hora', '<=', $horaLimite)
-        ->update(['estatus' => 'expirada']);
+        // Con la tolerancia de cada cita (media hora en los turnos de ventanilla "al momento").
+        $expiradas = \App\Support\ValidadorCita::expirarVencidas('Zamora');
 
         $cumplimientos = Pagos::where('pago_solicitud.fecha',$fecha_actual)
         ->join('seer_general','seer_general.id','pago_solicitud.id_solicitud')
@@ -260,6 +248,7 @@ class HomeController extends Controller
         $data = $request->all();
         $sede = $data["delegacion"];
         $tipo = $data["tipo"];
+        $sinDatosPersonales = \App\Support\CitaPatronal::sinDatosPersonales($request);
         // Casos de excepción: el formulario público ya no lo pregunta (se usaba
         // mal). Sólo recepción canaliza a excepción desde /turnos/nuevo, así que
         // aquí se ignora lo que llegue en el POST.
@@ -286,8 +275,10 @@ class HomeController extends Controller
             return back()->withInput()->with('error', 'Para agendar tu cita es necesario leer y aceptar el Aviso de privacidad.');
         }
 
-        // Tope de citas en línea por conexión (IP), correo y teléfono (Administración → Módulos).
-        if ($bloqueo = \App\Support\LimiteCitas::revisar($request->ip(), $data['email'] ?? null, $data['telefono'] ?? null)) {
+        // Tope de citas en línea por conexión (IP), correo, teléfono y nombre
+        // completo, y listas blanca y negra de correos (Administración → Módulos).
+        $nombreSolicitante = $camposFlujo['solicitante'] ?? ($data['nombre'] ?? null);
+        if ($bloqueo = \App\Support\LimiteCitas::revisar($request->ip(), $data['email'] ?? null, $data['telefono'] ?? null, $nombreSolicitante, $sede, 'linea', $tipo)) {
             \App\Support\LimiteCitas::registrarBloqueo($bloqueo, $request->ip(), $request->userAgent(), $camposFlujo + $data);
             Log::info('Cita en línea detenida por el límite', ['motivo' => $bloqueo['motivo'], 'llevaba' => $bloqueo['llevaba'], 'ip' => $request->ip()]);
 
@@ -359,13 +350,15 @@ class HomeController extends Controller
             'delegacion'    => $sede,
             'estatus'       => "pendiente",
             'exepcion'      => $excepcion,
-            'edad'          => $data["edad"],
-            'sexo'          => $data["sexo"],
-            'vulnerables'   => $data["vulnerables"],
+            // Ratificación del empleador: sin edad, sexo ni grupo prioritario;
+            // en cualquier ratificación, sin "Tu caso" (CitaPatronal::sinDatosPersonales).
+            'edad'          => $sinDatosPersonales ? null : ($data["edad"] ?? null),
+            'sexo'          => $sinDatosPersonales ? null : ($data["sexo"] ?? null),
+            'vulnerables'   => $sinDatosPersonales ? 'No aplica' : ($data["vulnerables"] ?? 'No aplica'),
             'municipio'     => $data["municipio_citado"],
             'correo'        => $data["email"],
             'telefono'      => $data["telefono"],
-            'observaciones' => $data["conflicto"]
+            'observaciones' => $tipo === 'Ratificación' ? null : ($data["conflicto"] ?? null)
         ) + $camposFlujo;
 
         // Desde qué conexión y navegador se agendó (estadísticas y límite de citas).

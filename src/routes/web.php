@@ -212,6 +212,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Pantalla de Inicio: deslindada del resto para poder colgarle después
     // datos y notificaciones por rol.
     Route::get('/inicio',                               [InicioController::class, 'index'])->name('inicio');
+    // Inicio del conciliador: su siguiente audiencia, su día y lo que sigue (se refresca cada 30 s).
+    Route::get('/inicio/conciliador',                   [InicioController::class, 'conciliador'])->name('inicio.conciliador');
     // "Ver como" (sólo Super Usuario, lo revisa el controlador con el usuario real): App\Support\VerComo.
     Route::get('/administracion/ver-como',              [App\Http\Controllers\VerComoController::class, 'index'])->name('ver_como.index');
     Route::post('/administracion/ver-como',             [App\Http\Controllers\VerComoController::class, 'iniciar'])->name('ver_como.iniciar');
@@ -226,6 +228,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mi-modulo/citas/{id}/ratificacion',    [App\Http\Controllers\MiModuloController::class, 'ratificacion'])->name('mi_modulo.ratificacion')->whereNumber('id');
     Route::post('/mi-modulo/citas/{id}/ratificacion',   [App\Http\Controllers\MiModuloController::class, 'guardarRatificacion'])->name('mi_modulo.ratificacion.guardar')->whereNumber('id');
     Route::post('/mi-modulo/prellenado/descartar',     [App\Http\Controllers\MiModuloController::class, 'descartar'])->name('mi_modulo.descartar');
+    // "Enviar a casos de excepción": borrador del formato 685 Ter ligado a la cita (FormatoExcepcion::enviarDesdeModulo).
+    Route::post('/mi-modulo/citas/{id}/excepcion',      [App\Http\Controllers\MiModuloController::class, 'enviarExcepcion'])->name('mi_modulo.excepcion')
+        ->whereNumber('id')->middleware('throttle:20,1');
+    // Formato 685 Ter en PDF de una cita del módulo que ya está en casos de excepción
+    // (el de /excepciones/cita/{id}/formato/pdf, sin abrir la bandeja del departamento).
+    Route::get('/mi-modulo/citas/{id}/excepcion/pdf',   [App\Http\Controllers\MiModuloController::class, 'excepcionPdf'])->name('mi_modulo.excepcion.pdf')
+        ->whereNumber('id');
     // Fase 4: Llamar / Iniciar atención / Terminar / No se presentó (mueven la pantalla de espera).
     Route::post('/mi-modulo/citas/{id}/{accion}',       [App\Http\Controllers\MiModuloController::class, 'accion'])->name('mi_modulo.accion')
         ->whereNumber('id')->whereIn('accion', App\Http\Controllers\MiModuloController::ACCIONES)->middleware('throttle:60,1');
@@ -282,6 +291,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('role:Super Usuario|Estadistica|Directivo');
     Route::get('/estadisticas/turnos/descargar',        [EstadisticasController::class, 'turnosDescargar'])->name('estadisticas.turnos.descargar')
         ->middleware('role:Super Usuario|Estadistica|Directivo');
+    // Solicitudes por rama industrial y quién reclama sus semanas (App\Support\EstadisticasSolicitudes).
+    Route::get('/estadisticas/solicitudes',             [EstadisticasController::class, 'solicitudes'])->name('estadisticas.solicitudes')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
+    Route::get('/estadisticas/solicitudes/descargar',   [EstadisticasController::class, 'solicitudesDescargar'])->name('estadisticas.solicitudes.descargar')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
     // Formulario de atención del trámite: resultados, Excel y seguimiento de alertas (App\Support\EstadisticasAtencion).
     Route::get('/estadisticas/atencion',                [App\Http\Controllers\EstadisticasAtencionController::class, 'index'])->name('estadisticas.atencion')
         ->middleware('role:Super Usuario|Estadistica|Directivo');
@@ -327,6 +341,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereIn('tipo', array_keys(\App\Support\LlegadasHoy::TIPOS))->whereNumber('id')->middleware('throttle:120,1');
         Route::post('/recepcion/llegadas/{tipo}/{id}/observaciones', [App\Http\Controllers\LlegadasHoyController::class, 'observaciones'])->name('llegadas.observaciones')
             ->whereIn('tipo', array_keys(\App\Support\LlegadasHoy::OBSERVAN))->whereNumber('id')->middleware('throttle:120,1');
+        // Poder de la empresa de una ratificación (sólo lectura, sin los archivos).
+        Route::get('/recepcion/llegadas/ratificacion/{id}/poder', [App\Http\Controllers\LlegadasHoyController::class, 'poder'])->name('llegadas.poder')->whereNumber('id');
     });
     Route::permanentRedirect('/recepcion/audiencias-hoy',   '/recepcion/llegadas-hoy');
     Route::get('/llegadas/avisos',                      [App\Http\Controllers\LlegadasHoyController::class, 'avisos'])->name('llegadas.avisos')
@@ -758,6 +774,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/seguimiento/solicitud/{id}',                       [App\Http\Controllers\SeguimientoController::class, 'verSolicitud'])->name('seguimiento.solicitud')->whereNumber('id');
         Route::get('/seguimiento/{clave}',                              [App\Http\Controllers\SeguimientoController::class, 'ver'])->name('seguimiento.ver')->where('clave', '[sc][0-9]+');
     });
+    // Seguimiento de la solicitud en un modal desde revisar/iniciar audiencia (sin la
+    // especialidad de solicitudes: lo abre el conciliador; las sedes se validan igual).
+    Route::get('/seguimiento/audiencia/{id}',                           [App\Http\Controllers\SeguimientoController::class, 'modal'])->name('seguimiento.modal')->whereNumber('id');
     Route::post('/seer/aserorias',                                      [SeerController::class, 'store_asesorias'])->name('seer.store_asesoria');
     Route::post('/seer/EliminarAserorias',                               [SeerController::class, 'destroy_asesorias'])->name('seer.destroy_asesoria');
     Route::get('/seer/index',                                           [SeerController::class, 'index'])->name('seer');

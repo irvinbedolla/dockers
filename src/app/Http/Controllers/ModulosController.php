@@ -121,6 +121,9 @@ class ModulosController extends Controller
             'opciones'  => $opciones,
             'personal'  => $personal,
             'personalExcepcion' => $personalExcepcion,
+            'tramitesApoyo' => AsignadorModulos::TRAMITES_APOYO,
+            'apoyoMigrado'  => Modulo::apoyoMigrado(),
+            'switchesPorClase' => Modulo::SWITCHES_POR_CLASE,
             'tramites'  => AsignadorModulos::TRAMITES,
             'limite'    => LimiteCitas::config(),
             'limiteHoy' => LimiteCitas::hoy(),
@@ -437,27 +440,49 @@ class ModulosController extends Controller
     }
 
     /**
-     * Tope de citas en línea por conexión (IP), correo y teléfono, para todas
-     * las sedes (App\Support\LimiteCitas). 0 = sin límite.
+     * Tope de citas en línea por conexión (IP), correo, teléfono y nombre,
+     * cada uno con su periodo, y las listas blanca y negra de correos, para
+     * todas las sedes (App\Support\LimiteCitas). 0 = sin límite.
      */
     public function limite(Request $request)
     {
-        abort_unless(LimiteCitas::migrado(), 404);
+        abort_unless(LimiteCitas::porCriterio(), 404);
 
         $numero = ['required', 'integer', 'min:0', 'max:'.LimiteCitas::MAXIMO];
-        $datos = $request->validate([
-            'por_ip'       => $numero,
-            'por_correo'   => $numero,
-            'por_telefono' => $numero,
-            'periodo'      => ['required', Rule::in(array_keys(LimiteCitas::PERIODOS))],
+        $periodo = ['required', Rule::in(array_keys(LimiteCitas::PERIODOS))];
+        $reglas = [
             'exentas'      => ['nullable', 'string', 'max:2000'],
-        ], [], [
-            'por_ip'       => 'límite por conexión (IP)',
-            'por_correo'   => 'límite por correo',
-            'por_telefono' => 'límite por teléfono',
-            'periodo'      => 'periodo',
+            'lista_blanca' => ['nullable', 'string', 'max:5000'],
+            'lista_negra'  => ['nullable', 'string', 'max:5000'],
+        ];
+        $nombres = [
             'exentas'      => 'conexiones sin límite',
-        ]);
+            'lista_blanca' => 'lista blanca',
+            'lista_negra'  => 'lista negra',
+        ];
+        foreach (LimiteCitas::CRITERIOS as $criterio => [$col, $colPeriodo, $etiqueta]) {
+            $reglas[$col] = $numero;
+            $reglas[$colPeriodo] = $periodo;
+            $nombres[$col] = 'límite por '.mb_strtolower($etiqueta);
+            $nombres[$colPeriodo] = 'periodo por '.mb_strtolower($etiqueta);
+            if (LimiteCitas::porAlcance()) {
+                // Sin ninguna sede marcada = todas.
+                $reglas['sedes_'.$criterio] = ['nullable', 'array'];
+                $reglas['sedes_'.$criterio.'.*'] = [Rule::in(LimiteCitas::sedes())];
+                $reglas['canal_'.$criterio] = ['required', Rule::in(array_keys(LimiteCitas::CANALES))];
+                $nombres['sedes_'.$criterio] = 'sedes por '.mb_strtolower($etiqueta);
+                $nombres['sedes_'.$criterio.'.*'] = 'sede por '.mb_strtolower($etiqueta);
+                $nombres['canal_'.$criterio] = 'dónde aplica por '.mb_strtolower($etiqueta);
+            }
+            if (LimiteCitas::porTramite()) {
+                // Sin ningún trámite marcado = todos.
+                $reglas['tramites_'.$criterio] = ['nullable', 'array'];
+                $reglas['tramites_'.$criterio.'.*'] = [Rule::in(LimiteCitas::tramites())];
+                $nombres['tramites_'.$criterio] = 'trámites por '.mb_strtolower($etiqueta);
+                $nombres['tramites_'.$criterio.'.*'] = 'trámite por '.mb_strtolower($etiqueta);
+            }
+        }
+        $datos = $request->validate($reglas, [], $nombres);
 
         $escritas = preg_split('/[\s,;]+/', trim((string) ($datos['exentas'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
         $invalidas = array_values(array_diff($escritas, LimiteCitas::listaExentas((string) ($datos['exentas'] ?? ''))));
@@ -465,14 +490,32 @@ class ModulosController extends Controller
             return back()->withInput()->withErrors(['exentas' => 'Estas no son direcciones IP válidas: '.implode(', ', $invalidas).'.']);
         }
 
+        $listas = [];
+        foreach (['lista_blanca', 'lista_negra'] as $campo) {
+            $escritos = LimiteCitas::partesLista((string) ($datos[$campo] ?? ''));
+            $malos = array_values(array_filter($escritos, fn ($v) => ! LimiteCitas::correoValidoLista($v)));
+            if ($malos) {
+                return back()->withInput()->withErrors([$campo => 'Estos no son correos ni dominios válidos: '.implode(', ', $malos).'. Escribe el correo completo o @dominio.com.']);
+            }
+            $listas[$campo] = LimiteCitas::listaCorreos((string) ($datos[$campo] ?? ''));
+        }
+        if ($enAmbas = array_values(array_intersect($listas['lista_blanca'], $listas['lista_negra']))) {
+            return back()->withInput()->withErrors(['lista_negra' => 'Estos correos están en las dos listas: '.implode(', ', $enAmbas).'. Déjalos sólo en una.']);
+        }
+
         $antes = LimiteCitas::config();
         LimiteCitas::guardar($datos, $request->user());
         $ahora = LimiteCitas::config();
 
+        $foto = fn ($c) => [
+            'reglas'       => LimiteCitas::resumen($c),
+            'lista_blanca' => count(LimiteCitas::listaCorreos($c->lista_blanca)),
+            'lista_negra'  => count(LimiteCitas::listaCorreos($c->lista_negra)),
+        ];
         Log::info('Límite de citas en línea actualizado', [
             'por'   => $request->user()->id,
-            'antes' => [$antes->por_ip, $antes->por_correo, $antes->por_telefono, $antes->periodo],
-            'ahora' => [$ahora->por_ip, $ahora->por_correo, $ahora->por_telefono, $ahora->periodo],
+            'antes' => $foto($antes),
+            'ahora' => $foto($ahora),
         ]);
 
         return redirect()->route('modulos.index', array_filter([
@@ -487,25 +530,35 @@ class ModulosController extends Controller
     public function guardar(Request $request, ?Modulo $modulo = null)
     {
         $sede = $modulo?->delegacion ?? $request->input('delegacion');
-        // Módulo normal o de casos de excepción (en cada sede, aparte de los normales).
+        // Módulo normal, de casos de excepción (en cada sede, aparte de los
+        // normales) o de apoyo (no recibe citas nuevas, sólo reasignadas).
         $esExcepcion = $request->input('clase') === 'excepcion';
+        $esApoyo     = $request->input('clase') === 'apoyo';
+
+        if (! Modulo::apoyoMigrado() && ($esApoyo || $request->has('asigna_citas') && ! $request->boolean('asigna_citas') || $request->has('acepta_retorno') && ! $request->boolean('acepta_retorno'))) {
+            return back()->withInput()->withErrors(['clase' => 'Falta correr la migración de módulos (php artisan migrate) para los módulos de apoyo y los switches «Asignar en línea» y «Retornar».']);
+        }
 
         $datos = $request->validate([
-            'clase'       => ['nullable', Rule::in(['normal', 'excepcion'])],
+            'clase'       => ['nullable', Rule::in(array_keys(Modulo::SWITCHES_POR_CLASE))],
+            'asigna_citas'   => ['nullable', 'boolean'],
+            'acepta_retorno' => ['nullable', 'boolean'],
             'delegacion'  => [$modulo ? 'nullable' : 'required', Rule::in(RecepcionRoles::TODAS_LAS_SEDES)],
             'nombre'      => ['required', 'string', 'max:60',
                 Rule::unique('modulos', 'nombre')->where('delegacion', $sede)->ignore($modulo?->id)],
             'user_id'     => ['nullable', 'integer', 'exists:users,id'],
             'tramites'    => [$esExcepcion ? 'nullable' : 'required', 'array'],
-            'tramites.*'  => [Rule::in(AsignadorModulos::TRAMITES)],
+            // Módulo de apoyo: sólo solicitudes (orientadores) y ratificaciones (auxiliares).
+            'tramites.*'  => [Rule::in($esApoyo ? AsignadorModulos::TRAMITES_APOYO : AsignadorModulos::TRAMITES)],
             'respaldo'    => ['nullable', 'array'],
-            'respaldo.*'  => [Rule::in(AsignadorModulos::TRAMITES)],
+            'respaldo.*'  => [Rule::in($esApoyo ? AsignadorModulos::TRAMITES_APOYO : AsignadorModulos::TRAMITES)],
             'hora_comida' => ['nullable', 'date_format:H:i'],
             'activo'      => ['nullable', 'boolean'],
             'orden'       => ['nullable', 'integer', 'min:0', 'max:999'],
         ], [
             'tramites.required' => 'Marca al menos un trámite que reciba el módulo.',
-            'tramites.*.in'     => 'Ese trámite no lo recibe un módulo normal.',
+            'tramites.*.in'     => $esApoyo ? 'Un módulo de apoyo sólo recibe Solicitud y Ratificación.' : 'Ese trámite no lo recibe un módulo normal.',
+            'respaldo.*.in'     => $esApoyo ? 'Un módulo de apoyo sólo recibe Solicitud y Ratificación.' : 'Ese trámite no lo recibe un módulo normal.',
             'nombre.unique'     => 'Ya hay un módulo con ese nombre en la sede.',
         ]);
 
@@ -519,6 +572,17 @@ class ModulosController extends Controller
         }
         AsignadorModulos::olvidarExcepcion();
 
+        // Switches "Asignar en línea" y "Retornar": si el formulario no los manda
+        // (pestaña vieja), los que trae el tipo de módulo.
+        $clase    = $esExcepcion ? 'excepcion' : ($esApoyo ? 'apoyo' : 'normal');
+        $switches = Modulo::SWITCHES_POR_CLASE[$clase];
+        $asigna   = $request->has('asigna_citas') ? $request->boolean('asigna_citas') : $switches['asigna_citas'];
+        $retorno  = $request->has('acepta_retorno') ? $request->boolean('acepta_retorno') : $switches['acepta_retorno'];
+        // Un módulo de apoyo, por definición, no recibe citas nuevas.
+        if ($esApoyo) {
+            $asigna = false;
+        }
+
         $valores = [
             'nombre'      => trim($datos['nombre']),
             'user_id'     => $datos['user_id'] ?? null,
@@ -529,6 +593,9 @@ class ModulosController extends Controller
             'activo'      => $request->boolean('activo'),
             'orden'       => $datos['orden'] ?? ($modulo?->orden ?? Modulo::where('delegacion', $sede)->max('orden') + 1),
         ];
+        if (Modulo::apoyoMigrado()) {
+            $valores += ['apoyo' => $esApoyo, 'asigna_citas' => $asigna, 'acepta_retorno' => $retorno];
+        }
 
         if (! $modulo) {
             $modulo = Modulo::create($valores + ['delegacion' => $sede]);
@@ -615,7 +682,11 @@ class ModulosController extends Controller
         return $respuesta;
     }
 
-    /** Citas de excepción de la sede, de hoy en adelante, por atender y fuera de un módulo de excepción. */
+    /**
+     * Citas de excepción de la sede, de hoy en adelante, por atender y fuera de
+     * un módulo de excepción. No las que ya están en atención (p. ej. las que
+     * el orientador envió desde Mi módulo): ésas se quedan con quien las atiende.
+     */
     private static function excepcionSinModulo(string $sede)
     {
         $ids = AsignadorModulos::idsExcepcion();
@@ -624,6 +695,7 @@ class ModulosController extends Controller
             ->where('exepcion', 'Si')
             ->where('fecha', '>=', Carbon::today()->toDateString())
             ->whereIn('estatus', self::MOVIBLES)
+            ->when(\App\Support\FlujoCita::migrado(), fn ($q) => $q->whereNull('atencion_inicio_at'))
             ->where(fn ($q) => $q->whereNull('modulo_id')->when($ids, fn ($w) => $w->orWhereNotIn('modulo_id', $ids)));
     }
 

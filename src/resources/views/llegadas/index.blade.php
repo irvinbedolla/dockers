@@ -81,7 +81,23 @@
         .ll-obs__casillas { display: flex; flex-wrap: wrap; gap: 6px 16px; }
         .ll-obs__casilla { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; margin: 0; }
         .ll-obs__botones { display: flex; gap: 6px; justify-content: flex-end; }
+        .ll-obs__autor { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #7A5D10; margin-bottom: 4px; }
+        .ll-obs--conciliador { background: #EEF1FB; border-color: #CCD6F0; }
+        .ll-obs--conciliador .ll-obs__autor { color: #2B4C7E; }
+        .ll-obs--conciliador .ll-obs__chip { background: #DCE4F7; color: #23407A; }
+        .ll-obs--editar.ll-obs--conciliador { background: #fff; border-color: #CCD6F0; }
         .ll-cita { font-size: 12px; color: var(--tn-suave); margin-bottom: 4px; }
+        .ll-reag-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: #E8EEF8; color: #2B4C7E; font-size: 11.5px; font-weight: 800; margin-left: 6px; vertical-align: 1px; }
+        .ll-reag { margin: 2px 0 6px; font-size: 12.5px; color: #2B4C7E; }
+        .ll-reag summary { cursor: pointer; font-weight: 700; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+        .ll-reag summary::-webkit-details-marker { display: none; }
+        .ll-reag summary::after { content: '\F282'; font-family: 'bootstrap-icons'; font-size: 11px; transition: transform .15s; }
+        .ll-reag[open] summary::after { transform: rotate(180deg); }
+        .ll-reag ol { margin: 6px 0 2px; padding: 8px 10px 8px 28px; border-radius: 10px; background: #F3F6FB; border: 1px solid #DCE5F2; color: var(--tn-tinta); }
+        .ll-reag li + li { margin-top: 6px; }
+        .ll-reag__cab { font-weight: 700; }
+        .ll-reag__nadie { color: var(--tn-tenue); }
+        .ll-ok--heredada { background: #E8EEF8; color: #2B4C7E; }
         .ll-cita .bi { color: var(--tn-verde); }
 
         .ll-parte { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px dashed #EDF1F1; }
@@ -97,10 +113,36 @@
         .ll-vacio { text-align: center; color: var(--tn-tenue); padding: 40px 12px; background: #fff; border: 1px dashed var(--tn-borde); border-radius: 12px; }
         .ll-mensaje { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; background: #FBE9E7; color: #9A2B1C; }
 
+        /* Ratificaciones: botón y ventana del poder de la empresa (sólo lectura). */
+        .ll-poder-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid #D5DEDE; background: #fff; color: var(--tn-verde); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+        .ll-poder-btn:hover, .ll-poder-btn:focus { border-color: var(--tn-verde); background: #F1F4F4; }
+        .ll-poder-btn.is-sin { color: #9A6B00; border-color: #F0DFA8; background: #FFFBEF; }
+        .pd-cab { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+        .pd-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #EEF2F2; color: #354647; }
+        .pd-chip.is-ok { background: #E5F3EA; color: #1E7B3C; }
+        .pd-chip.is-aviso { background: #FBF4E1; color: #7A5D10; }
+        .pd-chip.is-mal { background: #FDECEA; color: #B42318; }
+        .pd-seccion { border: 1px solid var(--tn-borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+        .pd-seccion h6 { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--tn-tenue); }
+        .pd-seccion.is-quien { border-color: #BFE0C9; background: #F6FBF8; }
+        .pd-dato { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 10px; font-size: 13px; padding: 2px 0; }
+        .pd-dato span:first-child { color: var(--tn-tenue); }
+        .pd-dato span:last-child { color: var(--tn-tinta); font-weight: 600; overflow-wrap: anywhere; }
+        .pd-nombre { font-size: 16px; font-weight: 800; color: var(--tn-tinta); margin-bottom: 4px; }
+        .pd-docs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+        .pd-docs li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 4px 0; border-top: 1px dashed #EDF1F1; }
+        .pd-docs li:first-child { border-top: 0; }
+        .pd-docs .is-si { color: #1E7B3C; font-weight: 700; white-space: nowrap; }
+        .pd-docs .is-no { color: #B42318; font-weight: 700; white-space: nowrap; }
+        .pd-vacio { text-align: center; padding: 22px 10px; color: var(--tn-tenue); }
+        .pd-vacio .bi { font-size: 30px; color: #CEA845; display: block; margin-bottom: 6px; }
+        @media (max-width: 520px) { .pd-dato { grid-template-columns: 1fr; } }
+
         @media (max-width: 720px) {
             .ll-item { grid-template-columns: 1fr; gap: 8px; }
             .ll-parte { grid-template-columns: 1fr auto; }
             .ll-rol { grid-column: 1 / -1; }
+            .ll-ok__extra { display: none; }
             .ll-mias { margin-left: 0; }
         }
     </style>
@@ -139,7 +181,12 @@
             @unless ($marca)
                 <div class="ll-consulta">
                     <i class="bi bi-eye"></i>
-                    <div>Sólo consulta. La recepción marca las llegadas; cuando llegue alguien de lo tuyo te avisamos con sonido, estés en la pantalla que estés.</div>
+                    <div>
+                        La recepción marca las llegadas; cuando llegue alguien de lo tuyo te avisamos con sonido, estés en la pantalla que estés.
+                        @if ($autorObs === 'conciliador')
+                            En tus audiencias puedes anotar tus propias observaciones; se ven aparte de las de la recepción.
+                        @endif
+                    </div>
                 </div>
             @endunless
 
@@ -161,6 +208,23 @@
             <div class="ll-lista" id="llLista"></div>
         </div>
     </section>
+
+    {{-- Poder de la empresa de una ratificación (sólo lectura; sin los archivos). --}}
+    <div class="modal fade" id="llPoderModal" tabindex="-1" aria-labelledby="llPoderTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="llPoderTitulo">Poder de la empresa</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="llPoderCuerpo"></div>
+                <div class="modal-footer">
+                    <span class="me-auto small" style="color: var(--tn-tenue);"><i class="bi bi-eye"></i> Sólo consulta</span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('scripts')
@@ -168,15 +232,19 @@
 (function () {
     var URL_DATOS = @json($urlDatos);
     var URL_MARCAR = @json($marca ? route('llegadas.marcar', ['tipo' => '__T__', 'id' => '__ID__']) : null);
+    var URL_PODER = @json(route('llegadas.poder', ['id' => '__ID__']));
     var TOKEN = @json(csrf_token());
-    var URL_OBS = {!! json_encode($marca ? route('llegadas.observaciones', ['tipo' => '__T__', 'id' => '__ID__']) : null) !!};
+    var URL_OBS = {!! json_encode($autorObs ? route('llegadas.observaciones', ['tipo' => '__T__', 'id' => '__ID__']) : null) !!};
+    // Como quién anoto observaciones: 'recepcion', 'conciliador' o null.
+    var MI_AUTOR = @json($autorObs);
+    var AUTORES = @json(\App\Support\LlegadasHoy::AUTORES);
     var OBS = @json(\App\Support\LlegadasHoy::OBSERVACIONES);
     var OBSERVAN = @json(\App\Support\LlegadasHoy::OBSERVAN);
     // Observaciones que se están editando (sobreviven a la actualización cada 30 s).
     var editando = null, borrador = null;
     var MARCA = @json($marca);
     var YO = @json($yo);
-    var TIPOS = @json(\App\Support\LlegadasHoy::TIPOS);
+    var TIPOS = @json($tipos);
     var CORTO = @json(\App\Support\LlegadasHoy::SINGULAR);
     var datos = @json($datos);
     var tab = @json($tipo);
@@ -241,7 +309,9 @@
     function parteHtml(r, p) {
         var accion;
         if (p.llegada) {
-            accion = '<span class="ll-ok" title="' + esc(p.por) + '"><i class="bi ' + (p.cita ? 'bi-qr-code' : 'bi-check-circle-fill') + '"></i> Llegó ' + esc(p.llegada) + '</span>';
+            accion = p.heredada
+                ? '<span class="ll-ok ll-ok--heredada" title="' + esc(p.por) + '"><i class="bi bi-arrow-repeat"></i> Llegó ' + esc(p.llegada) + '<span class="ll-ok__extra">&nbsp;· audiencia anterior</span></span>'
+                : '<span class="ll-ok" title="' + esc(p.por) + '"><i class="bi ' + (p.cita ? 'bi-qr-code' : 'bi-check-circle-fill') + '"></i> Llegó ' + esc(p.llegada) + '</span>';
             if (MARCA && r.abierto) {
                 accion += '<button type="button" class="ll-deshacer" data-tipo="' + r.tipo + '" data-id="' + r.id + '" data-clave="' + esc(p.clave) + '" data-llego="0" title="' + esc(p.por) + '">Deshacer</button>';
             }
@@ -258,26 +328,63 @@
             '<span class="ll-accion">' + accion + '</span></div>';
     }
 
-    // Observaciones de la recepción: casillas (audiencias) y texto libre.
-    function obsHtml(r) {
-        if (!r.conObs) { return ''; }
-        var clave = r.tipo + ':' + r.id, o = r.obs;
-        if (MARCA && editando === clave && borrador) {
+    // Observaciones: las de la recepción (audiencias y ratificaciones) y las
+    // del conciliador (sus audiencias), con las mismas casillas, cada una en
+    // su recuadro. Cada quien edita sólo las suyas.
+    function puedeAnotar(r, autor) {
+        if (!URL_OBS || autor !== MI_AUTOR) { return false; }
+        return autor === 'recepcion' || (r.tipo === 'audiencia' && r.conciliador_id === YO);
+    }
+    function obsBloque(r, autor, o) {
+        var clave = r.tipo + ':' + r.id + ':' + autor;
+        var puede = puedeAnotar(r, autor);
+        var cls = 'll-obs ll-obs--' + autor;
+        var autorHtml = '<div class="ll-obs__autor"><i class="bi ' + (autor === 'conciliador' ? 'bi-person-badge' : 'bi-door-open') + '"></i> ' + esc(AUTORES[autor]) + '</div>';
+        if (puede && editando === clave && borrador) {
             var casillas = (OBSERVAN[r.tipo] || []).map(function (c) {
                 return '<label class="ll-obs__casilla"><input type="checkbox" class="form-check-input m-0" data-obs-campo="' + c + '"' + (borrador[c] ? ' checked' : '') + '> ' + esc(OBS[c]) + '</label>';
             }).join('');
-            return '<div class="ll-obs ll-obs--editar" data-obs="' + clave + '">' +
+            return '<div class="' + cls + ' ll-obs--editar" data-obs="' + clave + '">' + autorHtml +
                 (casillas ? '<div class="ll-obs__casillas">' + casillas + '</div>' : '') +
                 '<textarea class="form-control form-control-sm" rows="2" maxlength="1000" data-obs-campo="texto" placeholder="Observaciones">' + esc(borrador.texto || '') + '</textarea>' +
                 '<div class="ll-obs__botones"><button type="button" class="btn btn-sm btn-outline-secondary" data-obs-cancelar>Cancelar</button>' +
                 '<button type="button" class="btn btn-sm btn-primary" data-obs-guardar data-tipo="' + r.tipo + '" data-id="' + r.id + '"><i class="bi bi-save"></i> Guardar</button></div></div>';
         }
-        var boton = MARCA ? '<button type="button" class="ll-obs__editar" data-obs-abrir="' + clave + '"><i class="bi bi-pencil"></i> ' + (o ? 'Editar observaciones' : 'Agregar observaciones') + '</button>' : '';
-        if (!o) { return MARCA ? '<div class="ll-obs ll-obs--vacia"><div class="ll-obs__pie">' + boton + '</div></div>' : ''; }
+        var boton = puede ? '<button type="button" class="ll-obs__editar" data-obs-abrir="' + clave + '"><i class="bi bi-pencil"></i> ' + (o ? 'Editar observaciones' : (autor === 'conciliador' ? 'Agregar mis observaciones' : 'Agregar observaciones')) + '</button>' : '';
+        if (!o) { return puede ? '<div class="ll-obs ll-obs--vacia"><div class="ll-obs__pie">' + boton + '</div></div>' : ''; }
         var chips = (o.etiquetas || []).map(function (e) { return '<span class="ll-obs__chip"><i class="bi bi-exclamation-diamond"></i> ' + esc(e) + '</span>'; }).join('');
-        return '<div class="ll-obs">' + (chips ? '<div class="ll-obs__chips">' + chips + '</div>' : '') +
+        return '<div class="' + cls + '">' + autorHtml + (chips ? '<div class="ll-obs__chips">' + chips + '</div>' : '') +
             (o.texto ? '<div class="ll-obs__texto"><i class="bi bi-chat-left-text"></i> ' + esc(o.texto) + '</div>' : '') +
             '<div class="ll-obs__pie">' + (o.por ? '<span class="ll-obs__meta">Anotó ' + esc(o.por) + ' · ' + esc(o.hora) + '</span>' : '<span></span>') + boton + '</div></div>';
+    }
+    function obsHtml(r) {
+        if (!r.conObs) { return ''; }
+        return obsBloque(r, 'recepcion', r.obs) + (r.tipo === 'audiencia' ? obsBloque(r, 'conciliador', r.obsConc) : '');
+    }
+
+    // Audiencias reagendadas: de dónde viene (con quién llegó a cada una) y
+    // para cuándo quedó la nueva. El historial abierto se recuerda al repintar.
+    var historialAbierto = {};
+    function historialHtml(r) {
+        var h = r.historial;
+        if (!h) { return ''; }
+        var html = '';
+        if (h.siguiente) {
+            html += '<div class="ll-reag"><i class="bi bi-arrow-repeat"></i> Se reagendó para <b>' + esc(h.siguiente) + '</b></div>';
+        }
+        if (h.previas && h.previas.length) {
+            var items = h.previas.map(function (p) {
+                var quien = p.llegadas.length
+                    ? 'Llegaron: ' + p.llegadas.map(function (l) { return esc(l.quien) + ' ' + esc(l.nombre) + ' (' + esc(l.hora) + ')'; }).join(', ')
+                    : '<span class="ll-reag__nadie">No se registró ninguna llegada</span>';
+                return '<li><div class="ll-reag__cab">' + esc(p.numero) + ' · ' + esc(p.cuando) + ' · ' + esc(p.estatus) + '</div>' + quien + '</li>';
+            }).join('');
+            var clave = r.tipo + ':' + r.id;
+            html += '<details class="ll-reag" data-historial="' + clave + '"' + (historialAbierto[clave] ? ' open' : '') + '>' +
+                '<summary><i class="bi bi-clock-history"></i> Viene de ' + (h.previas.length === 1 ? 'una audiencia reagendada' : h.previas.length + ' audiencias reagendadas') + ' · ver historial</summary>' +
+                '<ol>' + items + '</ol></details>';
+        }
+        return html;
     }
 
     function itemHtml(r) {
@@ -294,9 +401,16 @@
             '<div><div class="ll-hora">' + esc(r.hora) + '</div><span class="ll-lugar">' + esc(r.lugar) + '</span></div>' +
             '<div><div class="ll-cab"><div>' +
                 (tab === 'todas' ? '<span class="ll-tipo ll-tipo--' + r.tipo + '">' + CORTO[r.tipo] + '</span>' : '') +
-                '<span class="ll-nue">' + esc(r.nue) + '</span> <span class="ll-conc">· ' + esc(r.conciliador || 'Sin conciliador') + '</span></div>' +
-                '<span class="d-inline-flex gap-2 align-items-center flex-wrap">' + etiqueta + '<span class="ll-estado">' + (r.completa ? 'Todos llegaron' : 'Llegaron ' + r.llegaron + ' de ' + r.partes.length) + '</span></span></div>' +
-            cita + obsHtml(r) +
+                '<span class="ll-nue">' + esc(r.nue) + '</span>' +
+                (r.historial && r.historial.previas && r.historial.previas.length ? '<span class="ll-reag-chip"><i class="bi bi-arrow-repeat"></i> Reagendada</span>' : '') +
+                ' <span class="ll-conc">· ' + esc(r.conciliador || 'Sin conciliador') + '</span></div>' +
+                '<span class="d-inline-flex gap-2 align-items-center flex-wrap">' + etiqueta + '<span class="ll-estado">' + (r.completa ? 'Todos llegaron' : 'Llegaron ' + r.llegaron + ' de ' + r.partes.length) + '</span>' +
+                (r.tipo === 'ratificacion'
+                    ? '<button type="button" class="ll-poder-btn' + (r.poder ? '' : ' is-sin') + '" data-poder-turno="' + r.id + '" data-poder-nue="' + esc(r.nue) + '">' +
+                        '<i class="bi ' + (r.poder ? 'bi-person-vcard' : 'bi-exclamation-triangle') + '"></i> ' + (r.poder ? 'Ver poder' : 'Sin poder') + '</button>'
+                    : '') +
+                '</span></div>' +
+            cita + historialHtml(r) + obsHtml(r) +
             (r.partes.length ? r.partes.map(function (p) { return parteHtml(r, p); }).join('') : '<span class="ll-conc">Sin partes registradas.</span>') +
             '</div></article>';
     }
@@ -364,9 +478,10 @@
         });
     }
 
-    if (MARCA && URL_OBS) {
+    if (URL_OBS) {
         var lista = document.getElementById('llLista');
-        var buscar = function (clave) { return (datos.registros || []).filter(function (r) { return r.tipo + ':' + r.id === clave; })[0]; };
+        // clave = tipo:id:autor
+        var buscar = function (clave) { return (datos.registros || []).filter(function (r) { return clave.indexOf(r.tipo + ':' + r.id + ':') === 0; })[0]; };
         var campo = function (e) {
             var c = e.target.getAttribute && e.target.getAttribute('data-obs-campo');
             if (c && borrador) { borrador[c] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; }
@@ -379,7 +494,8 @@
                 var r = buscar(abrir.getAttribute('data-obs-abrir'));
                 editando = abrir.getAttribute('data-obs-abrir');
                 borrador = { silla_ruedas: false, traductor: false, menor_edad: false, texto: '' };
-                if (r && r.obs) { Object.keys(borrador).forEach(function (k) { borrador[k] = r.obs[k] || borrador[k]; }); }
+                var actual = r ? (MI_AUTOR === 'conciliador' ? r.obsConc : r.obs) : null;
+                if (actual) { Object.keys(borrador).forEach(function (k) { borrador[k] = actual[k] || borrador[k]; }); }
                 pintar();
                 var t = lista.querySelector('[data-obs="' + editando + '"] textarea');
                 if (t) { t.focus(); }
@@ -425,6 +541,69 @@
     document.getElementById('llBuscar').addEventListener('input', function () { texto = sinAcentos(this.value.trim()); pintar(); });
     var chk = document.getElementById('llMias');
     if (chk) { chk.addEventListener('change', function () { mias = this.checked; pintar(); }); }
+
+    // El historial abierto sigue abierto cuando la lista se actualiza.
+    document.getElementById('llLista').addEventListener('toggle', function (e) {
+        var d = e.target;
+        if (d && d.getAttribute && d.getAttribute('data-historial')) { historialAbierto[d.getAttribute('data-historial')] = d.open; }
+    }, true);
+
+    // Ratificaciones: el poder de la empresa, en una ventana de sólo lectura.
+    var poderModal = document.getElementById('llPoderModal');
+    var poderCuerpo = document.getElementById('llPoderCuerpo');
+    function dato(etq, val) { return val ? '<div class="pd-dato"><span>' + esc(etq) + '</span><span>' + esc(val) + '</span></div>' : ''; }
+    function poderHtml(j) {
+        var p = j.poder;
+        if (!p) {
+            return '<div class="pd-vacio"><i class="bi bi-exclamation-triangle"></i><b>Esta ratificación no tiene un poder relacionado.</b>' +
+                '<div class="small mt-1">Expediente ' + esc(j.nue || 'sin NUE') + '.</div></div>';
+        }
+        var est = p.estatus === 'Validado' ? 'is-ok' : (p.estatus === 'Pendiente' ? 'is-aviso' : 'is-mal');
+        var vig = p.vigencia
+            ? (p.vigencia.vencido ? '<span class="pd-chip is-mal"><i class="bi bi-calendar-x"></i> Venció el ' + esc(p.vigencia.fecha) + '</span>'
+                : '<span class="pd-chip is-ok"><i class="bi bi-calendar-check"></i> Vigente al ' + esc(p.vigencia.fecha) + '</span>')
+            : '<span class="pd-chip">Sin fecha de vigencia</span>';
+        var h = '<div class="pd-cab"><span class="pd-chip">Folio ' + esc(p.folio) + '</span><span class="pd-chip ' + est + '">' + esc(p.estatus) + '</span>' + vig +
+            '<span class="pd-chip">' + esc(p.tipo) + '</span></div>';
+
+        // Quién debe presentarse: el representante o, sin él, el propio patrón.
+        var rep = p.representante;
+        h += '<div class="pd-seccion is-quien"><h6><i class="bi bi-person-check"></i> ' + (p.comparece === 'representante' ? 'Quien comparece: representante legal' : 'Quien comparece: el propio patrón') + '</h6>' +
+            '<div class="pd-nombre">' + esc(rep ? rep.nombre : p.patron.nombre) + '</div>' +
+            dato('CURP', rep ? rep.curp : p.patron.curp) +
+            dato('Identificación', [p.identificacion.tipo, p.identificacion.numero].filter(Boolean).join(' · ')) +
+            dato('Teléfono', rep ? rep.telefono : p.patron.telefono) +
+            dato('Correo', rep ? rep.correo : p.patron.correo) + '</div>';
+
+        h += '<div class="pd-seccion"><h6><i class="bi bi-building"></i> Patrón / empresa</h6>' +
+            '<div class="pd-nombre" style="font-size:14.5px">' + esc(p.patron.nombre || 'Sin nombre') + '</div>' +
+            dato('RFC', p.patron.rfc) + (rep ? dato('CURP', p.patron.curp) : '') + dato('Giro', p.patron.giro) +
+            (rep ? dato('Teléfono', p.patron.telefono) + dato('Correo', p.patron.correo) : '') + '</div>';
+
+        if (p.personeria) {
+            h += '<div class="pd-seccion"><h6><i class="bi bi-file-earmark-text"></i> Personería</h6>' +
+                dato('Documento', p.personeria.tipo) + dato('Descripción', p.personeria.descripcion) + dato('Registrado', p.registro) + '</div>';
+        }
+
+        h += '<div class="pd-seccion"><h6><i class="bi bi-folder-check"></i> Documentos en el poder</h6><ul class="pd-docs">' +
+            p.documentos.map(function (d) {
+                return '<li><span>' + esc(d.nombre) + '</span>' + (d.esta ? '<span class="is-si"><i class="bi bi-check-circle-fill"></i> Sí está</span>' : '<span class="is-no"><i class="bi bi-x-circle-fill"></i> No está</span>') + '</li>';
+            }).join('') + '</ul></div>';
+        return h;
+    }
+    document.getElementById('llLista').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-poder-turno]');
+        if (!b || !poderModal || !window.bootstrap) { return; }
+        document.getElementById('llPoderTitulo').textContent = 'Poder de la empresa · ' + (b.getAttribute('data-poder-nue') || '');
+        poderCuerpo.innerHTML = '<div class="pd-vacio"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Cargando…</div>';
+        bootstrap.Modal.getOrCreateInstance(poderModal).show();
+        fetch(URL_PODER.replace('__ID__', b.getAttribute('data-poder-turno')), { headers: { 'Accept': 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                poderCuerpo.innerHTML = res.ok ? poderHtml(res.j) : '<div class="pd-vacio">' + esc(res.j.message || 'No se pudo consultar el poder.') + '</div>';
+            })
+            .catch(function () { poderCuerpo.innerHTML = '<div class="pd-vacio">Sin conexión; intenta de nuevo.</div>'; });
+    });
 
     pintar();
     setInterval(actualizar, 30000);

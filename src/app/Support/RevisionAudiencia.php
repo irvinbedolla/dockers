@@ -27,10 +27,10 @@ use Illuminate\Support\Str;
 class RevisionAudiencia
 {
     /** Estatus de notificación que cuentan como hecha. */
-    private const NOTIFICADO = ['Finalizado exitosamente', 'Exitosa por Instructivo', 'Notificada en Audiencia', 'Recibe pero no firma', 'Notificada'];
+    public const NOTIFICADO = ['Finalizado exitosamente', 'Exitosa por Instructivo', 'Notificada en Audiencia', 'Recibe pero no firma', 'Notificada'];
 
     /** No se logró. */
-    private const NO_NOTIFICADO = ['No exitosa se constituye', 'No exitosa no se constituye', 'No notificada'];
+    public const NO_NOTIFICADO = ['No exitosa se constituye', 'No exitosa no se constituye', 'No notificada'];
 
     /** Pestañas de la pantalla (los id de los div .tabcontent). */
     public const PESTANAS = [
@@ -494,6 +494,8 @@ class RevisionAudiencia
 
         $llegaron = DB::table(LlegadasHoy::TABLA)
             ->where('tipo', 'audiencia')->where('registro_id', $audiencia->id)
+            // Sólo las de hoy: si le cambiaron la fecha conserva su id y traería las del día original.
+            ->whereBetween('llegada_at', LlegadasHoy::dia(now()->toDateString()))
             ->orderBy('llegada_at')
             ->get(['nombre', 'parte', 'llegada_at'])
             ->map(fn ($l) => [
@@ -504,7 +506,10 @@ class RevisionAudiencia
 
         $obs = [];
         if (LlegadasHoy::conObservaciones()) {
-            $o = DB::table(LlegadasHoy::TABLA_OBS)->where('tipo', 'audiencia')->where('registro_id', $audiencia->id)->first();
+            // Las de la recepción (el conciliador ve las suyas en Llegadas hoy).
+            $o = DB::table(LlegadasHoy::TABLA_OBS)->where('tipo', 'audiencia')->where('registro_id', $audiencia->id)
+                ->when(LlegadasHoy::conAutor(), fn ($q) => $q->where('autor', 'recepcion'))
+                ->whereBetween('updated_at', LlegadasHoy::dia(now()->toDateString()))->first();
             if ($o) {
                 foreach (LlegadasHoy::OBSERVACIONES as $campo => $texto) {
                     if (! empty($o->{$campo})) {

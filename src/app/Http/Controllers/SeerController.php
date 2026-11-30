@@ -94,6 +94,14 @@ class SeerController extends Controller
      */
     private const SOLICITUD_AUX_TTL = 2700;
 
+    // Estatus de la última audiencia 
+    private const RETROCESO_AUDIENCIA_ESTATUS = [
+        'Archivada', 'Incompetencia', 'Desistimiento',
+        'Archivada en Audiencia', 'No conciliacion',
+        'Conciliacion', 'Reinstalacion',
+        'Pendiente',
+    ];
+
     /**
      * Convierte una imagen en data URI lista para dompdf, reducida a un máximo
      * de 1200px por lado. Las fotos de celular llegan a pesar varios MB y dompdf
@@ -251,6 +259,48 @@ class SeerController extends Controller
     private function releaseSolicitudAuxLock(): void
     {
         session()->forget(self::SOLICITUD_AUX_LOCK_KEY);
+    }
+
+    /**
+     * ¿Sigue completo el borrador? El primer paso (tipo de industria) deja el
+     * año y el tipo de solicitud. Si ya no están, el proceso se venció o se
+     * canceló (al volver a entrar a Solicitudes o con "Abandonar") mientras
+     * otra pestaña seguía abierta, y no hay de dónde armar la solicitud.
+     */
+    private function borradorSolicitudAuxCompleto($solicitudData): bool
+    {
+        return is_array($solicitudData)
+            && ! empty($solicitudData['año'])
+            && ! empty($solicitudData['tipo_solicitud']);
+    }
+
+    /**
+     * Borrador incompleto: se limpia lo que quedó de él y se regresa al inicio
+     * con el aviso de volver a empezar, en lugar de intentar guardar una
+     * solicitud sin datos. Si hay otro proceso activo, ése no se toca.
+     */
+    private function borradorSolicitudAuxVencido(string $draftId)
+    {
+        \Log::warning('Solicitud auxiliar con el borrador incompleto: se pide volver a empezar', [
+            'draft_id' => $draftId,
+            'usuario'  => auth()->id(),
+        ]);
+
+        $lock = $this->getSolicitudAuxLock();
+        if (! $lock || ($lock['draft_id'] ?? null) === $draftId) {
+            $this->limpiarSesionSolicitudAuxCompletamente($draftId);
+        } else {
+            session()->forget([
+                $this->draftSessionKey('solicitud_data',    $draftId),
+                $this->draftSessionKey('solicitud_motivos', $draftId),
+                $this->draftSessionKey('solicitante_data',  $draftId),
+                $this->draftSessionKey('citados_data',      $draftId),
+                $this->draftSessionKey('excepcion_data',    $draftId),
+            ]);
+            Storage::disk('s3')->deleteDirectory($this->documentosSolicitudTmpDir($draftId));
+        }
+
+        return redirect()->route('solicitud')->with('proceso_vencido', true);
     }
 
     /**
@@ -6318,6 +6368,15 @@ class SeerController extends Controller
     }
     */
     public function iniciar_audiencia($id) {
+        $audienciaEnCaptura = session("audiencia_id_{$id}");
+        if ((string) request()->query('audiencia_id', '') === '' && session('preserve_edit_session') && $audienciaEnCaptura) {
+            session()->reflash();
+            return redirect()->route('inicioAudiencia', array_merge(request()->query(), [
+                'id' => $id,
+                'audiencia_id' => $audienciaEnCaptura,
+            ]));
+        }
+
         if (!session('preserve_edit_session')) {
             session()->forget("audiencia_data_{$id}");
         }
@@ -7242,7 +7301,7 @@ class SeerController extends Controller
     public function seleccionar_abogado(Request $request){
         $data = $request->all();
         $id = $data["solicitud"];
-        $audienciaId = $request->input('audiencia_id');
+        $audienciaId = $request->input('audiencia_id') ?: session("audiencia_id_{$id}");
 
         $sessionKey = "audiencia_data_{$id}";
 
@@ -8459,7 +8518,7 @@ class SeerController extends Controller
                             'descripcion'   => $data["descripcion_pagos"][$i],
                             'estatus'       => "Pendiente",
                             'delegacion'    => $sede_a_guardar,
-                            'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                            'tipo_pago'     => "Audiencia",
                         ];
                         $monto = $monto + $data["monto_pagos"][$i];
                         Pagos::create($data_pagos);
@@ -10329,10 +10388,7 @@ class SeerController extends Controller
         }
 
         $resultados = $solicitudes->map(function ($solicitud) {
-            $audiencias = Audiencias::where('id_solicitud', $solicitud->id)
-                ->orderBy('numero_audiencia')
-                ->orderBy('id')
-                ->get();
+            $audiencias = $this->audienciasParaRetroceso($solicitud->id);
 
             $ultima = $audiencias->last();
 
@@ -10392,10 +10448,7 @@ class SeerController extends Controller
             return back()->withErrors('La solicitud no existe.');
         }
 
-        $audiencias = Audiencias::where('id_solicitud', $id)
-            ->orderBy('numero_audiencia')
-            ->orderBy('id')
-            ->get();
+        $audiencias = $this->audienciasParaRetroceso($id);
 
         $ultima = $audiencias->last();
 
@@ -10497,6 +10550,11 @@ class SeerController extends Controller
         return view('ratificaciones.retroceso_audiencia', compact('delegaciones'));
     }
 
+    private function audienciasParaRetroceso($idSolicitud)
+    {
+        return Audiencias::where('id_solicitud', $idSolicitud)->orderBy('id')->get();
+    }
+
     public function buscar_retroceso_audiencia(Request $request)
     {
         $prefijosDisponibles = $this->prefijosDelegacionAudiencia();
@@ -10532,10 +10590,7 @@ class SeerController extends Controller
         }
 
         $resultados = $solicitudes->map(function ($solicitud) {
-            $audiencias = Audiencias::where('id_solicitud', $solicitud->id)
-                ->orderBy('numero_audiencia')
-                ->orderBy('id')
-                ->get();
+            $audiencias = $this->audienciasParaRetroceso($solicitud->id);
 
             $ultima = $audiencias->last();
 
@@ -10543,10 +10598,9 @@ class SeerController extends Controller
                 return trim($citado->nombre . ' ' . $citado->primer_apellido . ' ' . $citado->segundo_apellido);
             });
 
-            // Con una sola audiencia y ninguna previamente reagendada no hay nada
-            // a lo que retroceder (no existe una audiencia anterior que restaurar).
-            $existeReagendada = $audiencias->whereIn('estatus', ['No conciliacion reagendada', 'Reagendada'])->isNotEmpty();
-            $retrocedible = $ultima !== null && (!($audiencias->count() === 1 && !$existeReagendada && $ultima->estatus === 'Pendiente'));
+            $retrocedible = $ultima !== null
+                && in_array($ultima->estatus, self::RETROCESO_AUDIENCIA_ESTATUS, true)
+                && !($ultima->estatus === 'Pendiente' && $audiencias->count() < 2);
 
             $estatusAudiencia = $ultima->estatus ?? null;
             if ($ultima && $ultima->estatus === 'Pendiente') {
@@ -10637,22 +10691,17 @@ class SeerController extends Controller
             return back()->withErrors('La solicitud no existe.');
         }
 
-        $ultima = Audiencias::where('id_solicitud', $id)
-            ->orderBy('numero_audiencia')
-            ->orderBy('id')
-            ->get()
-            ->last();
+        $audiencias = $this->audienciasParaRetroceso($id);
+        $ultima     = $audiencias->last();
 
         if (!$ultima) {
             return back()->withErrors('La solicitud no tiene audiencias que retroceder.');
         }
 
-        $totalAudiencias  = Audiencias::where('id_solicitud', $id)->count();
-        $existeReagendada = Audiencias::where('id_solicitud', $id)
-            ->whereIn('estatus', ['No conciliacion reagendada', 'Reagendada'])
-            ->exists();
+        // Audiencia a la que se regresa si la última se elimina.
+        $anterior = $audiencias->count() > 1 ? $audiencias->slice(-2, 1)->first() : null;
 
-        if (($totalAudiencias === 1 && !$existeReagendada && $ultima->estatus ==='Pendiente')) {
+        if ($ultima->estatus === 'Pendiente' && !$anterior) {
             return back()->withErrors('No hay una audiencia anterior a la cual retroceder.');
         }
 
@@ -10664,79 +10713,94 @@ class SeerController extends Controller
             return back()->withErrors(\App\Support\RetrocesoDelDia::AVISO);
         }
 
+        // Estatus validos para el switch
+        if (!in_array($ultima->estatus, self::RETROCESO_AUDIENCIA_ESTATUS, true)) {
+            return back()->withErrors("La última audiencia está en estatus \"{$ultima->estatus}\"; no se puede retroceder desde aquí.");
+        }
+
         $estatusPrevioS = $solicitud->estatus;
         $estatusPrevioA = $ultima->estatus;
 
-        DB::transaction(function () use ($id, $solicitud, $ultima, $estatusPrevioS, $estatusPrevioA) {
-            // Lo borrado y modificado queda en retrocesos / retroceso_detalles.
-            $retroceso = RetrocesoRecorder::iniciar('audiencia', $solicitud, request('motivo'));
+        try {
+            DB::transaction(function () use ($id, $solicitud, $ultima, $anterior, $estatusPrevioS, $estatusPrevioA) {
+                // Lo borrado y modificado queda en retrocesos / retroceso_detalles.
+                $retroceso = RetrocesoRecorder::iniciar('audiencia', $solicitud, request('motivo'));
 
-            $conciliador = SeerPerConciliador::where('id_solicitud', $id)->orderBy('id', 'desc')->first();
-            if($conciliador){
-                $retroceso->eliminar($conciliador);
-            }
+                $conciliador = SeerPerConciliador::where('id_solicitud', $id)->orderBy('id', 'desc')->first();
+                if($conciliador){
+                    $retroceso->eliminar($conciliador);
+                }
 
-            $retroceso->actualizar($solicitud, [
-                'estatus'   =>  'Confirmado',
-                'observaciones' => null,
-            ]);
+                $retroceso->actualizar($solicitud, [
+                    'estatus'   =>  'Confirmado',
+                    'observaciones' => null,
+                ]);
             
-            switch($ultima->estatus) {
-                case 'Archivada':
-                case 'Incompetencia':
-                case 'Desistimiento':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    break;
-                case 'Archivada en Audiencia':
-                case 'No conciliacion':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
-                    break;
-                case 'Conciliacion':
-                case 'Reinstalacion':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
+                switch($ultima->estatus) {
+                    case 'Archivada':
+                    case 'Incompetencia':
+                    case 'Desistimiento':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        break;
+                    case 'Archivada en Audiencia':
+                    case 'No conciliacion':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
+                        break;
+                    case 'Conciliacion':
+                    case 'Reinstalacion':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
 
-                    $retroceso->borrar(Pagos::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    $retroceso->borrar(Concepto::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    $retroceso->borrar(Deducciones::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    break;
-                case 'Pendiente':
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id));
-                    $retroceso->eliminar($ultima);
-                    $anterior = Audiencias::where('id_solicitud', $id)
-                        ->orderBy('numero_audiencia')
-                        ->orderBy('id')
-                        ->get()
-                        ->last();
-                    $retroceso->actualizar($anterior, [
-                        'estatus'   => 'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerPerConciliador::where('id_solicitud', $solicitud->id)->where('audiencia_id', $anterior->id));
-                    break;
-                default:
-                    break;
-            }
+                        $retroceso->borrar(Pagos::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        $retroceso->borrar(Concepto::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        $retroceso->borrar(Deducciones::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        break;
+                    case 'Pendiente':
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id));
+                        $retroceso->eliminar($ultima);
+                        $retroceso->actualizar($anterior, [
+                            'estatus'   => 'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerPerConciliador::where('id_solicitud', $solicitud->id)->where('audiencia_id', $anterior->id));
+                        break;
+                    default:
+                        break;
+                }
 
-            $retroceso->terminar();
+                $retroceso->terminar();
 
-            Log::warning('Retroceso de audiencia aplicado', [
-                'retroceso_id'      => $retroceso->id(),
+                Log::warning('Retroceso de audiencia aplicado', [
+                    'retroceso_id'      => $retroceso->id(),
+                    'solicitud_id'      => $id,
+                    'NUE'               => $solicitud->NUE,
+                    'estatus_previo'    => $estatusPrevioS,
+                    'audiencia_id'      => $ultima->id,
+                    'audiencia_estatus' => $estatusPrevioA,
+                    'user_id'           => auth()->id(),
+                    'user'              => auth()->user()->name ?? null,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            // Rollback de contingencia
+            Log::error('Falló el retroceso de audiencia', [
                 'solicitud_id'      => $id,
                 'NUE'               => $solicitud->NUE,
-                'estatus_previo'    => $estatusPrevioS,
                 'audiencia_id'      => $ultima->id,
                 'audiencia_estatus' => $estatusPrevioA,
                 'user_id'           => auth()->id(),
-                'user'              => auth()->user()->name ?? null,
+                'error'             => $e->getMessage(),
             ]);
-        });
+            report($e);
+
+            return back()->withErrors('No se pudo aplicar el retroceso; no se modificó ningún registro. El detalle quedó en el log.');
+        }
 
         return back()->with('success', "Retroceso aplicado al NUE {$solicitud->NUE}.");
     }
@@ -13414,6 +13478,14 @@ class SeerController extends Controller
         }
         // --------------------------
 
+        // Sin vista previa en sesión (al cambiar el final desde "Editar finalización"): pena y domicilio
+        // salen de la audiencia, para que el convenio y "Terminar" los conserven.
+        if (! session()->has($sessionKey)) {
+            $audienciaDatos = Audiencias::where('id_solicitud', $id)->when(!empty($audiencia_id), fn ($q) => $q->where('id', $audiencia_id))->orderByDesc('id')->first();
+            $conciliadores->pena_convencional = $conciliadores->pena_convencional ?? ($audienciaDatos->pena_convencional ?? null);
+            $conciliadores->direccion_convenio = $conciliadores->direccion_convenio ?? ($audienciaDatos->direccion_convenio ?? null);
+        }
+
         return view('/audiencias/audiencia_revisar',compact('id','conciliadores','representantes','solicitante','conciliador','solicitud','abogados','estados','municipios','conceptos','pagos','deducciones', 'tipo_solicitud'));
     }
 
@@ -13533,6 +13605,14 @@ class SeerController extends Controller
             $conciliadores->direccion_convenio = $sData['direccion_convenio'] ?? null;
         }
         // --------------------------
+
+        // Sin vista previa en sesión (al cambiar el final desde "Editar finalización"): pena y domicilio
+        // salen de la audiencia, para que el convenio y "Terminar" los conserven.
+        if (! session()->has($sessionKey)) {
+            $audienciaDatos = Audiencias::where('id_solicitud', $id)->when(!empty($audiencia_id), fn ($q) => $q->where('id', $audiencia_id))->orderByDesc('id')->first();
+            $conciliadores->pena_convencional = $conciliadores->pena_convencional ?? ($audienciaDatos->pena_convencional ?? null);
+            $conciliadores->direccion_convenio = $conciliadores->direccion_convenio ?? ($audienciaDatos->direccion_convenio ?? null);
+        }
 
         return view('/audiencias/audiencia_revisar_patronal',compact('id','conciliadores','representantes','solicitante','conciliador','solicitud','abogados','estados','municipios','conceptos','pagos','deducciones', 'tipo_solicitud'));
     }
@@ -13883,6 +13963,11 @@ class SeerController extends Controller
                     ];
                     Deducciones::create($data_deduccion);
                 }
+            }
+            // Sin cumplimientos nuevos (p. ej. el convenio ya se capturó en "Editar finalización"):
+            // el monto es el de los cumplimientos ya guardados, para no dejarlo en 0.
+            if (! isset($data["dias_pagos"])) {
+                $monto = (float) Pagos::where('id_solicitud', $data["id"])->whereIn('tipo_pago', ['Audiencia', 'Conciliador'])->sum('monto');
             }
             $conciliadorRecord = SeerPerConciliador::when(!empty($audiencia_id), function ($q) use ($audiencia_id) {
                     return $q->where('audiencia_id', $audiencia_id);
@@ -17132,6 +17217,11 @@ class SeerController extends Controller
                 $citadosData = session($this->draftSessionKey('citados_data', $draftId), []);
                 $excepcionData = session($this->draftSessionKey('excepcion_data', $draftId));
 
+                if (! $this->borradorSolicitudAuxCompleto($solicitudData)) {
+                    DB::rollBack();
+
+                    return $this->borradorSolicitudAuxVencido($draftId);
+                }
                 if (!$solicitudData || !$solicitanteData) {
                     return redirect()->back()->with('error', 'No hay datos de solicitud en la sesión.');
                 }
@@ -17326,6 +17416,9 @@ class SeerController extends Controller
             $citadosData = session($this->draftSessionKey('citados_data', $draftId)); // En AuxP es 1 citado (array)
             $excepcionData = session($this->draftSessionKey('excepcion_data', $draftId));
 
+            if (! $this->borradorSolicitudAuxCompleto($solicitudData)) {
+                return $this->borradorSolicitudAuxVencido($draftId);
+            }
             if (!$solicitudData || !$solicitanteData || !$citadosData) {
                 return redirect()->back()->with('error', 'No hay datos de solicitud en la sesión.');
             }
@@ -17835,6 +17928,10 @@ class SeerController extends Controller
 
         // DraftId por pestaña/proceso (debe venir como hidden input en los forms)
         $draftId = $this->resolveSolicitudDraftId($request);
+        // Si el borrador ya no tiene el primer paso, no se sigue: hay que volver a empezar.
+        if ($id === 'session' && ! $this->borradorSolicitudAuxCompleto(session($this->draftSessionKey('solicitud_data', $draftId)))) {
+            return $this->borradorSolicitudAuxVencido($draftId);
+        }
         $this->renewSolicitudAuxLock(); // mantener proceso vivo
 
         //validando información
@@ -18055,6 +18152,10 @@ class SeerController extends Controller
 
         // DraftId por pestaña/proceso (debe venir como hidden input en los forms)
         $draftId = $this->resolveSolicitudDraftId($request);
+        // Si el borrador ya no tiene el primer paso, no se sigue: hay que volver a empezar.
+        if ($id_solicitud === 'session' && ! $this->borradorSolicitudAuxCompleto(session($this->draftSessionKey('solicitud_data', $draftId)))) {
+            return $this->borradorSolicitudAuxVencido($draftId);
+        }
         $this->renewSolicitudAuxLock(); // mantener proceso vivo
 
         //validando información
@@ -20480,7 +20581,7 @@ class SeerController extends Controller
                         'descripcion'   => $data["descripcion_pagos"][$i],
                         'estatus'       => "Pendiente",
                         'delegacion'    => $sede_a_guardar,
-                        'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                        'tipo_pago'     => "Audiencia",
                     ];
                     $monto = $monto + $data["monto_pagos"][$i];
                     Pagos::create($data_pagos);
@@ -20563,8 +20664,20 @@ class SeerController extends Controller
                 return back()->withInput()->withErrors($e->getMessage());
             }
 
+            $avisoCambio = 'El final de la audiencia '.($solicitudOriginal->NUE ?: '').' cambió a "'.\App\Support\CambioFinalizacionAudiencia::FINALES[$destinoFinal].'". Se registró la incidencia del cambio.';
+
+            // Convenio o reinstalación: antes de terminar se pasa por la vista previa, como al concluir:
+            // ahí se revisan y editan el acta y el convenio (y la solicitud si hace falta) y se da "Terminar".
+            if (in_array($destinoFinal, \App\Support\CambioFinalizacionAudiencia::CONVENIOS, true)) {
+                return redirect()->route((int) $solicitudOriginal->tipo_solicitud === 2 ? 'vista_previa_patronal' : 'vista_previa', [
+                    'id_solicitud' => $id_solicitud,
+                    'audiencia_id' => $audienciaFinal->id,
+                    'desde'        => 'edicion',
+                ])->with('success', $avisoCambio.' Revisa el acta de audiencia y el convenio; cuando estén bien, da clic en Terminar.');
+            }
+
             return redirect()->route('todas_audiencias', array_filter(['buscar' => $solicitudOriginal->NUE]))
-                ->with('success', 'El final de la audiencia '.($solicitudOriginal->NUE ?: '').' cambió a "'.\App\Support\CambioFinalizacionAudiencia::FINALES[$destinoFinal].'". Se registró la incidencia del cambio.')
+                ->with('success', $avisoCambio)
                 ->with('documentos_convenio', $documentos);
         }
         return redirect()->route('todas_audiencias')->with('success', 'Cambios guardados correctamente.');
@@ -20803,7 +20916,7 @@ class SeerController extends Controller
                         'descripcion'   => $data["descripcion_pagos"][$i],
                         'estatus'       => "Pendiente",
                         'delegacion'    => $sede_a_guardar,
-                        'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                        'tipo_pago'     => "Audiencia",
                     ];
                     $monto = $monto + $data["monto_pagos"][$i];
                     Pagos::create($data_pagos);
