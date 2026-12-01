@@ -59,13 +59,25 @@
     <section class="section">
         <div class="section-body">
             <div class="inicio-saludo">
-                <img class="inicio-saludo__logo" src="{{ asset('assets/images/ccl-r.png') }}"
-                     alt="SiConcilio — Sistema Integral para la Conciliación">
+                {{-- En diciembre, la foto con el anillo de "Tu año en el CCL" en lugar del logo (App\Support\ResumenAnual). --}}
+                @php $raInicio = \App\Support\ResumenAnual::paraVista($usuario); @endphp
+                @if ($raInicio)
+                    <x-resumen-anual.anillo :ra="$raInicio" tam="grande" :boton="true">
+                        <span class="ra-ava__foto"><img src="{{ $usuario->avatar_url }}" alt=""></span>
+                    </x-resumen-anual.anillo>
+                @else
+                    <img class="inicio-saludo__logo" src="{{ asset('assets/images/ccl-r.png') }}"
+                         alt="SiConcilio — Sistema Integral para la Conciliación">
+                @endif
                 <h2>Hola, {{ $nombre }}</h2>
                 {{-- "Buenas tardes, Conciliadora". El rol sólo aparece
                      cuando se puede escribir bien; si no, queda el saludo a
                      secas. Lo resuelve App\Support\Saludo. --}}
                 <p>{{ $saludo }}</p>
+                @if ($raInicio)
+                    @php $raVisto = 'Tu resumen de '.$raInicio['anio'].' sigue aquí hasta el 31 de diciembre: toca tu foto para volver a verlo.'; @endphp
+                    <p class="mt-2" data-ra-texto="{{ $raVisto }}">{{ $raInicio['visto'] ? $raVisto : 'Ya está tu resumen de '.$raInicio['anio'].': toca tu foto para verlo.' }}</p>
+                @endif
 
                 {{-- Recepción: accesos rápidos en la misma tarjeta del saludo. --}}
                 @if (! empty($accesos))

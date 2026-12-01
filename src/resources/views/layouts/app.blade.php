@@ -739,6 +739,11 @@
         @if (\App\Support\LlegadasHoy::recibeAvisos(auth()->user()))
             @include('llegadas._avisos')
         @endif
+        {{-- "Tu año en el CCL" (todo diciembre; el 1 de enero deja de verse): App\Support\ResumenAnual. --}}
+        @php $raLayout = \App\Support\ResumenAnual::paraVista(auth()->user()); @endphp
+        @if ($raLayout)
+            @include('resumen_anual._historia', ['ra' => $raLayout])
+        @endif
     @endauth
     {{-- Barra "cargando" al cambiar de página. --}}
     @include('layouts._carga_pagina')
