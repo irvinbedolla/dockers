@@ -17,9 +17,17 @@
 @endphp
 <{{ $tag }} @if ($tag === 'button') type="button" data-ra-abrir aria-label="Ver mi {{ $ra['anio'] }} en el CCL" @endif
     class="ra-ava ra-ava--{{ $tam }} {{ $ra['visto'] ? 'is-visto' : 'is-nuevo' }}" data-ra-ava>
-    <svg viewBox="0 0 {{ $box }} {{ $box }}" aria-hidden="true" focusable="false">
-        <circle class="ra-anillo ra-anillo--visto" cx="{{ $box / 2 }}" cy="{{ $box / 2 }}" r="{{ $r }}" stroke-width="{{ $w * .6 }}"/>
-        <circle class="ra-anillo ra-anillo--nuevo" cx="{{ $box / 2 }}" cy="{{ $box / 2 }}" r="{{ $r }}" stroke-width="{{ $w }}"
+    {{-- Tamaño, relleno y trazo también como atributos: así el SVG no se dibuja como un círculo negro gigante si la hoja tarda. --}}
+    <svg viewBox="0 0 {{ $box }} {{ $box }}" width="{{ $box }}" height="{{ $box }}" aria-hidden="true" focusable="false">
+        <defs>
+            <linearGradient id="ra-grad-{{ $tam }}" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#CEA845"/>
+                <stop offset=".5" stop-color="#E5735A"/>
+                <stop offset="1" stop-color="#496163"/>
+            </linearGradient>
+        </defs>
+        <circle class="ra-anillo ra-anillo--visto" cx="{{ $box / 2 }}" cy="{{ $box / 2 }}" r="{{ $r }}" fill="none" stroke="#C3CDCC" stroke-width="{{ $w * .6 }}"/>
+        <circle class="ra-anillo ra-anillo--nuevo" cx="{{ $box / 2 }}" cy="{{ $box / 2 }}" r="{{ $r }}" fill="none" stroke="url(#ra-grad-{{ $tam }})" stroke-width="{{ $w }}"
                 style="--c: {{ $c }}; stroke-dasharray: {{ $c }}; stroke-dashoffset: 0"/>
     </svg>
     {{ $slot }}

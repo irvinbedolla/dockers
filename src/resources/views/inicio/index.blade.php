@@ -63,7 +63,7 @@
                 @php $raInicio = \App\Support\ResumenAnual::paraVista($usuario); @endphp
                 @if ($raInicio)
                     <x-resumen-anual.anillo :ra="$raInicio" tam="grande" :boton="true">
-                        <span class="ra-ava__foto"><img src="{{ $usuario->avatar_url }}" alt=""></span>
+                        <span class="ra-ava__foto"><img src="{{ $usuario->avatar_url }}" alt="" width="98" height="98"></span>
                     </x-resumen-anual.anillo>
                 @else
                     <img class="inicio-saludo__logo" src="{{ asset('assets/images/ccl-r.png') }}"
