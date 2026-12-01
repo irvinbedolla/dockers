@@ -52,6 +52,12 @@
 
     @yield('page_css')
     @yield('css')
+    {{-- Anillo de "Tu año en el CCL" en la foto de perfil (App\Support\ResumenAnual): en el head para que no "brinque" al cargar. --}}
+    @auth
+        @if (\App\Support\ResumenAnual::paraVista(auth()->user()))
+            @include('resumen_anual._estilos')
+        @endif
+    @endauth
 
     <style>
         /* 1. Desactivar fondos decorativos rotos */
