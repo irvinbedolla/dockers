@@ -739,7 +739,7 @@
         @if (\App\Support\LlegadasHoy::recibeAvisos(auth()->user()))
             @include('llegadas._avisos')
         @endif
-        {{-- "Tu año en el CCL" (del 15 de diciembre al 15 de enero): App\Support\ResumenAnual. --}}
+        {{-- "Tu año en el CCL" (todo diciembre; el 1 de enero deja de verse): App\Support\ResumenAnual. --}}
         @php $raLayout = \App\Support\ResumenAnual::paraVista(auth()->user()); @endphp
         @if ($raLayout)
             @include('resumen_anual._historia', ['ra' => $raLayout])

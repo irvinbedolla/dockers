@@ -59,7 +59,7 @@
     <section class="section">
         <div class="section-body">
             <div class="inicio-saludo">
-                {{-- Del 15 de diciembre al 15 de enero, la foto con el anillo de "Tu año en el CCL" en lugar del logo (App\Support\ResumenAnual). --}}
+                {{-- En diciembre, la foto con el anillo de "Tu año en el CCL" en lugar del logo (App\Support\ResumenAnual). --}}
                 @php $raInicio = \App\Support\ResumenAnual::paraVista($usuario); @endphp
                 @if ($raInicio)
                     <x-resumen-anual.anillo :ra="$raInicio" tam="grande" :boton="true">
@@ -75,11 +75,8 @@
                      secas. Lo resuelve App\Support\Saludo. --}}
                 <p>{{ $saludo }}</p>
                 @if ($raInicio)
-                    @php $raVisto = 'Tu resumen de '.$raInicio['anio'].' sigue aquí hasta el 15 de enero: toca tu foto para volver a verlo.'; @endphp
+                    @php $raVisto = 'Tu resumen de '.$raInicio['anio'].' sigue aquí hasta el 31 de diciembre: toca tu foto para volver a verlo.'; @endphp
                     <p class="mt-2" data-ra-texto="{{ $raVisto }}">{{ $raInicio['visto'] ? $raVisto : 'Ya está tu resumen de '.$raInicio['anio'].': toca tu foto para verlo.' }}</p>
-                    @if ($raInicio['previa'])
-                        <span class="ra-previa">Vista previa: el resto del personal la verá a partir del 15 de diciembre.</span>
-                    @endif
                 @endif
 
                 {{-- Recepción: accesos rápidos en la misma tarjeta del saludo. --}}

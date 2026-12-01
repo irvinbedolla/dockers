@@ -39,7 +39,6 @@
     @keyframes ra-girar { to { transform: rotate(270deg); } }
     .ra-ava__chip { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); background: var(--ra-oro); color: var(--ra-tinta); font-weight: 800; font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 2px solid #fff; white-space: nowrap; line-height: 1.4; }
     .ra-ava.is-visto .ra-ava__chip { background: #fff; color: #6B7A7B; border-color: #DCE4E3; }
-    .ra-previa { display: inline-block; margin-top: 6px; font-size: 12px; color: #7A5D10; background: #FBF4E1; padding: 2px 10px; border-radius: 999px; }
 
     /* Visor */
     .ra-sv { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(10, 18, 18, .55); -webkit-backdrop-filter: blur(22px) saturate(1.1); backdrop-filter: blur(22px) saturate(1.1); opacity: 0; transition: opacity .25s ease; font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }

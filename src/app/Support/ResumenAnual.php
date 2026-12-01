@@ -25,9 +25,8 @@ use Illuminate\Support\Str;
  *                atención;
  *   general      todos los demás: las cifras del Centro en el año.
  *
- * Cuándo: del 15 de diciembre al 15 de enero (el año que se resume es el de
- * diciembre). El Super Usuario la ve desde el 1 de diciembre para revisarla,
- * también con "Ver como".
+ * Cuándo: todo diciembre, desde el día 1 (DESDE); el 1 de enero deja de
+ * verse (HASTA).
  *
  * Vista: se guarda en resumen_anual_vistos sólo cuando la persona la ve. Con
  * "Ver como" no se marca (VerComo::activo), para que el anillo le siga
@@ -38,12 +37,8 @@ use Illuminate\Support\Str;
  */
 class ResumenAnual
 {
-    /** Cuándo aparece: [mes, día] de inicio y de fin. */
-    private const DESDE = [12, 15];
-    private const HASTA = [1, 15];
-
-    /** El Super Usuario la puede revisar desde aquí. */
-    private const PREVIA_DESDE = [12, 1];
+    /** Cuándo aparece: [mes, día] desde el que se ve; el 1 de enero ya no. */
+    private const DESDE = [12, 1];
 
     private const CACHE_HORAS = 6;
 
@@ -73,37 +68,22 @@ class ResumenAnual
         return $hay ??= Schema::hasTable('resumen_anual_vistos');
     }
 
-    /** El año que se resume hoy: el de diciembre (en enero, el anterior). */
+    /** El año que se resume: el del diciembre en curso. */
     public static function anio(?Carbon $hoy = null): int
     {
-        $hoy ??= now();
-
-        return $hoy->month === 1 ? $hoy->year - 1 : $hoy->year;
+        return ($hoy ?? now())->year;
     }
 
-    private static function enVentana(Carbon $hoy, array $desde): bool
+    /** ¿Estamos en las fechas en que se ve? (del 1 al 31 de diciembre) */
+    private static function enVentana(Carbon $hoy): bool
     {
-        [$m, $d] = [$hoy->month, $hoy->day];
-
-        return ($m === $desde[0] && $d >= $desde[1]) || ($m === self::HASTA[0] && $d <= self::HASTA[1]);
+        return $hoy->month === self::DESDE[0] && $hoy->day >= self::DESDE[1];
     }
 
-    /**
-     * ¿Se le muestra a esta persona? A todos en la ventana; al Super Usuario
-     * (el real, también mientras usa "Ver como") desde el 1 de diciembre.
-     */
+    /** ¿Se le muestra a esta persona? A todos, en las fechas. */
     public static function disponible(?User $usuario, ?Carbon $hoy = null): bool
     {
-        if ($usuario === null || ! self::migrado() || (int) $usuario->id <= 0) {
-            return false;
-        }
-        $hoy ??= now();
-        if (self::enVentana($hoy, self::DESDE)) {
-            return true;
-        }
-        $real = VerComo::real() ?? $usuario;
-
-        return $real->hasRole('Super Usuario') && self::enVentana($hoy, self::PREVIA_DESDE);
+        return $usuario !== null && self::migrado() && (int) $usuario->id > 0 && self::enVentana($hoy ?? now());
     }
 
     public static function perfil(User $usuario): string
@@ -171,7 +151,6 @@ class ResumenAnual
             'anio'    => $anio,
             'visto'   => self::visto($usuario, $anio),
             'marca'   => ! VerComo::activo(),
-            'previa'  => ! self::enVentana(now(), self::DESDE),
             'nombre'  => self::nombre($usuario),
             'rol'     => self::rolVisible($usuario),
             'avatar'  => $usuario->avatar_url,
