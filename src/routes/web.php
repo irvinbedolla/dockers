@@ -214,6 +214,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/inicio',                               [InicioController::class, 'index'])->name('inicio');
     // Inicio del conciliador: su siguiente audiencia, su día y lo que sigue (se refresca cada 30 s).
     Route::get('/inicio/conciliador',                   [InicioController::class, 'conciliador'])->name('inicio.conciliador');
+    // "Tu año en el CCL": la historia del año alrededor de la foto de perfil. Ver App\Support\ResumenAnual.
+    Route::get('/resumen-anual',                        [App\Http\Controllers\ResumenAnualController::class, 'datos'])->name('resumen_anual.datos');
+    Route::post('/resumen-anual/visto',                 [App\Http\Controllers\ResumenAnualController::class, 'visto'])->name('resumen_anual.visto')->middleware('throttle:30,1');
     // "Ver como" (sólo Super Usuario, lo revisa el controlador con el usuario real): App\Support\VerComo.
     Route::get('/administracion/ver-como',              [App\Http\Controllers\VerComoController::class, 'index'])->name('ver_como.index');
     Route::post('/administracion/ver-como',             [App\Http\Controllers\VerComoController::class, 'iniciar'])->name('ver_como.iniciar');
