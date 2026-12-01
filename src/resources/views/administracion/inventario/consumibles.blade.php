@@ -177,7 +177,7 @@
     </section>
 
     {{-- Nuevo consumible --}}
-    <div class="modal fade" id="inv-modal-nuevo" tabindex="-1" aria-labelledby="inv-nuevo-titulo" aria-hidden="true">
+    <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-nuevo" tabindex="-1" aria-labelledby="inv-nuevo-titulo" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <form class="modal-content" id="inv-form-nuevo" action="{{ route('inventario.consumibles.guardar') }}" novalidate>
                 <div class="modal-header">
@@ -240,7 +240,7 @@
     </div>
 
     {{-- Entrada / salida / ajuste --}}
-    <div class="modal fade" id="inv-modal-mov" tabindex="-1" aria-labelledby="inv-mov-titulo" aria-hidden="true">
+    <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-mov" tabindex="-1" aria-labelledby="inv-mov-titulo" aria-hidden="true">
         <div class="modal-dialog">
             <form class="modal-content" id="inv-form-mov" novalidate>
                 <div class="modal-header">
@@ -277,7 +277,7 @@
     </div>
 
     {{-- Quitar el check --}}
-    <div class="modal fade" id="inv-modal-desverificar" tabindex="-1" aria-labelledby="inv-desverificar-titulo" aria-hidden="true">
+    <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-desverificar" tabindex="-1" aria-labelledby="inv-desverificar-titulo" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
@@ -298,7 +298,7 @@
     </div>
 
     {{-- Historial --}}
-    <div class="modal fade" id="inv-modal-historial" tabindex="-1" aria-labelledby="inv-historial-titulo" aria-hidden="true">
+    <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-historial" tabindex="-1" aria-labelledby="inv-historial-titulo" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
@@ -306,6 +306,9 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body" id="inv-historial-cuerpo"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button>
+                </div>
             </div>
         </div>
     </div>
