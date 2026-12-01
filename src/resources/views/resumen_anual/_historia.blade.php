@@ -18,28 +18,6 @@
         --ra-verde: #496163; --ra-osc: #22302F; --ra-oro: #CEA845; --ra-coral: #E5735A; --ra-menta: #8FD3BE; --ra-tinta: #121C1C;
         --ra-display: "Bricolage Grotesque", "Arial Black", system-ui, sans-serif;
     }
-    /* Anillo */
-    .ra-ava { position: relative; display: inline-grid; place-items: center; flex: none; border: 0; padding: 0; background: none; border-radius: 50%; }
-    button.ra-ava { cursor: pointer; }
-    .ra-ava > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-    .ra-ava--barra { width: 46px; height: 46px; }
-    .ra-ava--barra .avatar-usuario { margin: 0 !important; box-shadow: none; }
-    .ra-ava--grande { width: 116px; height: 116px; margin: 0 auto 14px; }
-    .ra-ava--grande .ra-ava__foto { width: 98px; height: 98px; border-radius: 50%; overflow: hidden; border: 3px solid #fff; display: block; background: #EEF2F2; }
-    .ra-ava--grande .ra-ava__foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .ra-anillo { fill: none; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: opacity .25s; }
-    .ra-anillo--nuevo { stroke: url(#ra-grad); }
-    .ra-anillo--visto { stroke: #C3CDCC; opacity: 0; }
-    .ra-ava.is-nuevo .ra-anillo--nuevo { animation: ra-rellenar 1.3s cubic-bezier(.65,0,.35,1) .3s both; }
-    .ra-ava.is-visto .ra-anillo--nuevo { opacity: 0; }
-    .ra-ava.is-visto .ra-anillo--visto { opacity: 1; }
-    .ra-ava.is-cargando .ra-anillo--nuevo { opacity: 1; stroke-dasharray: 6 7 !important; stroke-dashoffset: 0 !important; animation: ra-girar .7s linear infinite; }
-    .ra-ava.is-cargando .ra-anillo--visto { opacity: 0; }
-    @keyframes ra-rellenar { from { stroke-dashoffset: var(--c); } to { stroke-dashoffset: 0; } }
-    @keyframes ra-girar { to { transform: rotate(270deg); } }
-    .ra-ava__chip { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); background: var(--ra-oro); color: var(--ra-tinta); font-weight: 800; font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 2px solid #fff; white-space: nowrap; line-height: 1.4; }
-    .ra-ava.is-visto .ra-ava__chip { background: #fff; color: #6B7A7B; border-color: #DCE4E3; }
-
     /* Visor */
     .ra-sv { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(10, 18, 18, .55); -webkit-backdrop-filter: blur(22px) saturate(1.1); backdrop-filter: blur(22px) saturate(1.1); opacity: 0; transition: opacity .25s ease; font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
     .ra-sv.is-abierto { opacity: 1; }
@@ -126,6 +104,10 @@
     .ra-tarjeta__pie { font-size: 10.5px; opacity: .6; }
     .ra-descargar { justify-self: start; align-self: flex-start; border: 0; border-radius: 999px; padding: 10px 16px; font-weight: 700; cursor: pointer; background: var(--s-fg, #fff); color: var(--s-bg, var(--ra-verde)); display: inline-flex; gap: 8px; align-items: center; }
     .ra-descargar svg { width: 18px; height: 18px; }
+    .ra-guardar { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 70px 22px 30px; background: rgba(10, 18, 18, .92); color: #fff; text-align: center; font-size: 14px; }
+    .ra-guardar img { max-height: 70%; max-width: 100%; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+    .ra-guardar p { margin: 0; max-width: 30ch; }
+    .ra-guardar .ra-descargar { align-self: center; }
 
     @media (max-width: 640px) {
         .ra-sv { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -138,20 +120,10 @@
         .ra-d { padding-top: calc(82px + env(safe-area-inset-top, 0px)); padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); }
     }
     @media (prefers-reduced-motion: reduce) {
-        .ra-ava.is-nuevo .ra-anillo--nuevo, .ra-ava.is-cargando .ra-anillo--nuevo { animation: none; }
         .ra-d > *, .ra-barras__pista i, .ra-meses i, .ra-medidor .m-valor { transition: none !important; }
     }
 </style>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-        <linearGradient id="ra-grad" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stop-color="#CEA845"/>
-            <stop offset=".5" stop-color="#E5735A"/>
-            <stop offset="1" stop-color="#496163"/>
-        </linearGradient>
-    </defs>
-</svg>
 
 <div class="ra-sv" id="raVisor" hidden role="dialog" aria-modal="true" aria-label="Tu {{ $ra['anio'] }} en el CCL">
     <div class="ra-sv__glow" aria-hidden="true"></div>
@@ -289,6 +261,7 @@
         }); });
         Array.prototype.forEach.call(barras.children, function (b, k) { b.firstChild.style.width = k < i ? '100%' : '0%'; });
         $('raAnterior').disabled = i === 0;
+        if (d.tipo === 'final') { prepararImagen(); }
     }
     function avanzar() { if (actual < datos.dias.length - 1) { mostrar(actual + 1); } else { cerrar(); } }
     function retroceder() { mostrar(Math.max(0, actual - 1)); }
@@ -344,7 +317,7 @@
     function cerrar() {
         cancelAnimationFrame(raf);
         visor.classList.remove('is-abierto');
-        setTimeout(function () { visor.hidden = true; cajaDias.innerHTML = ''; }, 220);
+        setTimeout(function () { visor.hidden = true; cajaDias.innerHTML = ''; hist.querySelectorAll('.ra-guardar').forEach(function (g) { g.remove(); }); }, 220);
         document.body.style.overflow = '';
         // Con "Ver como" no se marca: el anillo sigue como lo ve la persona.
         if (RA.marca) { marcarVisto(); }
@@ -352,13 +325,23 @@
     }
 
     // ---------- Imagen para compartir ----------
-    function descargar() {
+    // Se dibuja al llegar a la tarjeta final, para que al tocar "Descargar" ya
+    // esté lista: en el celular, compartir un archivo (navigator.share) sólo
+    // funciona en el mismo toque, sin esperas de por medio. En el iPhone con
+    // SICONCILIO instalado en la pantalla de inicio, <a download> no hace nada:
+    // ahí se comparte (Guardar imagen) o, si no se puede, se muestra la imagen
+    // para guardarla manteniéndola presionada.
+    var imagen = null, preparando = null;
+    var esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var esTactil = window.matchMedia('(pointer: coarse)').matches;
+    function nombreImagen() { return 'mi-' + datos.anio + '-en-el-ccl.png'; }
+    function dibujar() {
         var fin = datos.dias[datos.dias.length - 1], t = T[fin.t] || T.osc;
         var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
         var g = cv.getContext('2d'), D = '"Bricolage Grotesque", "Arial Black", sans-serif', S = 'Inter, "Segoe UI", Arial, sans-serif';
         function texto(s, x, y, f, col, max) { g.font = f; g.fillStyle = col; g.fillText(s, x, y, max); }
         var listo = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-        listo.then(function () {
+        return listo.then(function () {
             g.fillStyle = t[0]; g.fillRect(0, 0, 1080, 1920);
             texto('Tu año en el CCL', 90, 230, '600 44px ' + S, t[1]);
             texto(String(datos.anio), 80, 500, '800 300px ' + D, t[2]);
@@ -371,11 +354,50 @@
             });
             texto(String(fin.sello).toUpperCase(), 90, 1520, '800 64px ' + D, t[2], 900);
             texto('SICONCILIO · Centro de Conciliación Laboral del Estado de Michoacán', 90, 1800, '500 28px ' + S, t[1], 900);
-            var a = document.createElement('a');
-            a.href = cv.toDataURL('image/png');
-            a.download = 'mi-' + datos.anio + '-en-el-ccl.png';
-            document.body.appendChild(a); a.click(); a.remove();
+            return cv;
         });
+    }
+    function prepararImagen() {
+        if (imagen) { return Promise.resolve(imagen); }
+        preparando = preparando || dibujar().then(function (cv) {
+            return new Promise(function (res) {
+                cv.toBlob(function (blob) {
+                    imagen = { blob: blob, url: URL.createObjectURL(blob) };
+                    res(imagen);
+                }, 'image/png');
+            });
+        });
+        return preparando;
+    }
+    // Para el iPhone sin "compartir": la imagen en grande para guardarla a mano.
+    function mostrarParaGuardar(img) {
+        var caja = document.createElement('div');
+        caja.className = 'ra-guardar ra-pulsable';
+        caja.innerHTML = '<img src="' + img.url + '" alt="Tu tarjeta del año">' +
+            '<p>Mantén presionada la imagen y elige <b>Guardar en Fotos</b>.</p>' +
+            '<button type="button" class="ra-descargar" data-ra-guardar-cerrar>Listo</button>';
+        hist.appendChild(caja);
+        caja.querySelector('[data-ra-guardar-cerrar]').addEventListener('click', function (e) { e.stopPropagation(); caja.remove(); pausar(false); });
+    }
+    function bajarArchivo(img) {
+        var a = document.createElement('a');
+        a.href = img.url; a.download = nombreImagen();
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+    function entregar(img, enElToque) {
+        var archivo = window.File ? new File([img.blob], nombreImagen(), { type: 'image/png' }) : null;
+        if (enElToque && esTactil && archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+            navigator.share({ files: [archivo], title: 'Mi ' + datos.anio + ' en el CCL' })
+                .catch(function (e) { if (!e || e.name !== 'AbortError') { esIOS ? mostrarParaGuardar(img) : bajarArchivo(img); } });
+            return;
+        }
+        if (esIOS) { mostrarParaGuardar(img); return; }
+        bajarArchivo(img);
+    }
+    function descargar() {
+        pausar(true);
+        if (imagen) { entregar(imagen, true); return; }
+        prepararImagen().then(function (img) { entregar(img, false); });
     }
 
     // ---------- Eventos ----------
@@ -397,7 +419,7 @@
     zona($('raZonaAtras'), retroceder);
     zona($('raZonaAdelante'), avanzar);
     visor.addEventListener('click', function (e) { if (e.target === visor || e.target.classList.contains('ra-sv__escena')) { cerrar(); } });
-    cajaDias.addEventListener('click', function (e) { if (e.target.closest('[data-ra-descargar]')) { pausar(true); descargar(); } });
+    cajaDias.addEventListener('click', function (e) { if (e.target.closest('[data-ra-descargar]')) { descargar(); } });
     document.addEventListener('keydown', function (e) {
         if (visor.hidden) { return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); avanzar(); }
