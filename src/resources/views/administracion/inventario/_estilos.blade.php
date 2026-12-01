@@ -124,4 +124,30 @@
     .inv-mov-cantidad--menos { color: #A3162E; }
     .inv-quedan { font-size: 13px; color: var(--tn-suave); }
     .inv-quedan strong { color: var(--tn-tinta); font-size: 15px; }
+
+    /* Dispositivos: titular / Vo. Bo., disponible, no localizado y baja */
+    .inv-tabla--dispositivos { min-width: 1080px; }
+    .inv-tabla--dispositivos .inv-w-m { min-width: 170px; }
+    .inv-tabla--dispositivos td:nth-child(3) { width: 26%; }
+    .inv-etiqueta { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .inv-etiqueta[hidden] { display: none; }
+    .inv-etiqueta--no-localizado { background: #FBE4E6; color: #A3162E; }
+    .inv-etiqueta--baja { background: #E9ECEC; color: #5B6B6C; }
+    .inv-etiqueta--disponible { background: #DDEFE2; color: #1E7B3C; }
+
+    .inv-fila.is-no-localizado .inv-col-check { box-shadow: inset 4px 0 0 #A3162E; }
+    .inv-btn-localizacion.is-activa { color: #A3162E; }
+    .inv-meta--situacion { color: #A3162E; }
+
+    .inv-fila.is-baja td, .inv-fila.is-baja .inv-col-check { background: #F4F5F5; }
+    .inv-fila.is-baja .form-control:disabled,
+    .inv-fila.is-baja .form-select:disabled {
+        background: transparent; border-color: transparent; color: var(--tn-tenue); opacity: 1;
+        -webkit-appearance: none; appearance: none; padding-left: 0; text-decoration: line-through;
+    }
+    .inv-fila.is-baja .inv-meta--situacion { color: var(--tn-tenue); }
+
+    .inv-mov--disponible { border-left-color: #2E7D9A; }
+    .inv-mov--localizacion { border-left-color: #A3162E; }
+    .inv-mov--baja { border-left-color: #5B6B6C; }
 </style>
