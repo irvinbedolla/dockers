@@ -6,6 +6,7 @@ use App\Exports\InventarioExport;
 use App\Models\InventarioDispositivo;
 use App\Models\InventarioHistorial;
 use App\Models\User;
+use App\Support\InventarioPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -343,7 +344,7 @@ class InventarioController extends Controller
         return Pdf::loadView('administracion.inventario.pdf.resguardo', [
             'd'     => $dispositivo,
             'fecha' => $this->fechaCorta(now()),
-            'logo'  => $this->logo(),
+            'logo'  => InventarioPdf::logo(),
         ])->setPaper('letter', 'landscape')
             ->stream('resguardo_'.$dispositivo->id.'.pdf');
     }
@@ -355,21 +356,17 @@ class InventarioController extends Controller
             ->with('reportoNoLocalizado:id,name')
             ->orderBy('no_localizado_at')->orderBy('id')->get();
 
-        $pdf = Pdf::loadView('administracion.inventario.pdf.no_localizados', [
-            'dispositivos' => $dispositivos,
-            'fecha'        => now()->format('d/m/Y'),
-            'elaboro'      => auth()->user(),
-            'logo'         => $this->logo(),
-        ])->setPaper('letter', 'landscape');
+        return InventarioPdf::listado('administracion.inventario.pdf.no_localizados',
+            ['dispositivos' => $dispositivos], 'no_localizados_'.now()->format('Y-m-d').'.pdf');
+    }
 
-        // "Página X de Y": dompdf no conoce el total de páginas desde CSS; se escribe ya renderizado.
-        $pdf->render();
-        $dompdf = $pdf->getDomPDF();
-        $lienzo = $dompdf->getCanvas();
-        $lienzo->page_text($lienzo->get_width() - 105, $lienzo->get_height() - 28, 'Página {PAGE_NUM} de {PAGE_COUNT}',
-            $dompdf->getFontMetrics()->getFont('Helvetica'), 7, [0.33, 0.33, 0.33]);
+    /** Inventario de dispositivos para firma: como el Excel, sólo lo verificado. */
+    public function pdf()
+    {
+        $dispositivos = InventarioDispositivo::activos()->where('verificado', true)->orderBy('id')->get();
 
-        return $pdf->stream('no_localizados_'.now()->format('Y-m-d').'.pdf');
+        return InventarioPdf::listado('administracion.inventario.pdf.dispositivos',
+            ['dispositivos' => $dispositivos], 'inventario_dispositivos_'.now()->format('Y-m-d').'.pdf');
     }
 
     /** Campos de texto que se guardan en mayúsculas. */
@@ -458,14 +455,6 @@ class InventarioController extends Controller
         $meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
         return $f->format('d').'-'.$meses[(int) $f->format('n') - 1].'-'.$f->format('y');
-    }
-
-    /** Logo institucional embebido (dompdf no siempre puede leer rutas del disco). */
-    private function logo(): ?string
-    {
-        $ruta = public_path('assets/images/correo/logo-ccl-correo.png');
-
-        return is_file($ruta) ? 'data:image/png;base64,'.base64_encode(file_get_contents($ruta)) : null;
     }
 
     private function soloCampos(array $fila): array
