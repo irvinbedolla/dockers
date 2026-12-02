@@ -6,7 +6,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
  * PDF de listados del inventario (dispositivos, consumibles, no localizados):
- * carta horizontal, encabezado institucional, firmas y "Página X de Y".
+ * A4 vertical, encabezado institucional, firmas y "Página X de Y".
  * Las vistas extienden administracion.inventario.pdf._listado.
  */
 class InventarioPdf
@@ -17,14 +17,14 @@ class InventarioPdf
             'fecha'   => now()->format('d/m/Y'),
             'elaboro' => auth()->user(),
             'logo'    => self::logo(),
-        ])->setPaper('letter', 'landscape');
+        ])->setPaper('a4', 'portrait');
 
         // dompdf no conoce el total de páginas desde CSS; se escribe ya renderizado.
         $pdf->render();
         $dompdf = $pdf->getDomPDF();
         $lienzo = $dompdf->getCanvas();
-        $lienzo->page_text($lienzo->get_width() - 105, $lienzo->get_height() - 28, 'Página {PAGE_NUM} de {PAGE_COUNT}',
-            $dompdf->getFontMetrics()->getFont('Helvetica'), 7, [0.33, 0.33, 0.33]);
+        $lienzo->page_text($lienzo->get_width() - 80, $lienzo->get_height() - 19, 'Página {PAGE_NUM} de {PAGE_COUNT}',
+            $dompdf->getFontMetrics()->getFont('Helvetica'), 6, [0.33, 0.33, 0.33]);
 
         return $pdf->stream($archivo);
     }

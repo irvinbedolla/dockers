@@ -1,5 +1,5 @@
 {{--
-    Plantilla de los listados del inventario en PDF (dompdf, carta horizontal):
+    Plantilla de los listados del inventario en PDF (dompdf, A4 vertical):
     encabezado institucional, título, resumen, tabla y firmas de Elaboró,
     Revisó y Vo. Bo. El "Página X de Y" lo escribe App\Support\InventarioPdf.
     Secciones: titulo, resumen, encabezados (los <th>), renglones (los <tr>).
@@ -10,33 +10,34 @@
     <meta charset="utf-8">
     <title>@yield('titulo') · {{ $fecha }}</title>
     <style>
-        @page { margin: 14mm 12mm 16mm; }
-        body { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #000; margin: 0; }
+        /* A4 vertical y compacto para que quepan más renglones por hoja. */
+        @page { margin: 8mm 7mm 10mm; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 6.8pt; color: #000; margin: 0; }
 
-        .pie { position: fixed; bottom: -9mm; left: 0; right: 0; font-size: 7pt; color: #555; }
+        .pie { position: fixed; bottom: -6mm; left: 0; right: 0; font-size: 6pt; color: #555; }
 
         .encabezado { width: 100%; border-collapse: collapse; }
         .encabezado td { vertical-align: middle; padding: 0; }
-        .encabezado img { height: 46px; }
-        .delegacion { text-align: right; font-size: 14pt; font-weight: bold; font-style: italic; }
+        .encabezado img { height: 30px; }
+        .delegacion { text-align: right; font-size: 10.5pt; font-weight: bold; font-style: italic; }
 
-        .titulos { width: 100%; border-collapse: collapse; margin: 8px 0 6px; }
-        .titulos td { text-align: center; font-weight: bold; padding: 4px; }
-        .titulos .uno { background: #D9D9D9; font-size: 10.5pt; }
-        .titulos .dos { font-size: 9pt; }
-        .datos { margin-bottom: 6px; font-size: 8.5pt; }
+        .titulos { width: 100%; border-collapse: collapse; margin: 4px 0 3px; }
+        .titulos td { text-align: center; font-weight: bold; padding: 2px; }
+        .titulos .uno { background: #D9D9D9; font-size: 8.5pt; }
+        .titulos .dos { font-size: 7.5pt; }
+        .datos { margin-bottom: 4px; font-size: 7pt; }
 
         table.lista { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .lista th { background: #D9D9D9; font-size: 7.5pt; padding: 6px 3px; border: 1px solid #A6A6A6; }
-        .lista td { padding: 4px 3px; border: 1px solid #BFBFBF; text-align: center; vertical-align: middle; word-wrap: break-word; }
+        .lista th { background: #D9D9D9; font-size: 6pt; padding: 3px 1.5px; border: 1px solid #A6A6A6; }
+        .lista td { padding: 2px 1.5px; border: 1px solid #BFBFBF; text-align: center; vertical-align: middle; word-wrap: break-word; line-height: 1.15; }
         .lista tr:nth-child(even) td { background: #F2F2F2; }
         .lista td.texto { text-align: left; }
-        .lista .chico { font-size: 6.8pt; }
-        .vacio { padding: 18px !important; color: #555; }
+        .lista .chico { font-size: 5.6pt; }
+        .vacio { padding: 12px !important; color: #555; }
 
-        table.firmas { width: 100%; margin-top: 44px; border-collapse: collapse; page-break-inside: avoid; }
-        .firmas td { width: 33.3%; text-align: center; padding: 0 22px; vertical-align: top; font-size: 8.5pt; }
-        .firmas .linea { border-top: 1px solid #000; padding-top: 4px; }
+        table.firmas { width: 100%; margin-top: 30px; border-collapse: collapse; page-break-inside: avoid; }
+        .firmas td { width: 33.3%; text-align: center; padding: 0 14px; vertical-align: top; font-size: 7pt; }
+        .firmas .linea { border-top: 1px solid #000; padding-top: 3px; }
     </style>
 </head>
 <body>
