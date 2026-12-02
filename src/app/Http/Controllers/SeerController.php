@@ -6895,6 +6895,11 @@ class SeerController extends Controller
         
                 $data = $request->all();
 
+        // Se registra desde la audiencia en captura: al volver (también si falla
+        // la validación) no se descarta lo que ya se capturó en la sesión
+        // audiencia_data_{solicitud}. Ver asignarPoderACitado.
+        session()->flash('preserve_edit_session', true);
+
         if($data["tipoPersona"] == "Fisica"){
             if($data["representate"] == "No"){
                 request()->validate([
@@ -6981,6 +6986,15 @@ class SeerController extends Controller
             ], $data);
         }
 
+        // El citado al que se le asigna (lo pone la vista al abrir "Registrar
+        // Comparecencia"). Se revisa antes de crear nada: si no, el poder
+        // quedaba creado sin asignar, o tronaba después de subir los documentos,
+        // y al volver a intentarlo se duplicaba.
+        $citado = SeerCitados::find($data['id_citado_2'] ?? null);
+        if (!$citado || (isset($data['id']) && (string) $citado->id_solicitud !== (string) $data['id'])) {
+            return back()->with('error', 'No se identificó al citado. Cierre la ventana, dé clic otra vez en "Registrar Comparecencia" del citado y registre el poder desde ahí.');
+        }
+
         //Vamos insetar los datos para la persona fisica con representante legal
         if($data["tipoPersona"] == "Fisica"){
             if($data["representate"] == "No"){
@@ -7047,9 +7061,9 @@ class SeerController extends Controller
                      unset($historialPayload['idAbogado'], $historialPayload['created_at'], $historialPayload['updated_at']);
                      $historialPayload['id_abogado'] = $nuevoAbogado->idAbogado;
                      $historialPayload['id_user'] = $id_user_historial;
-                     HistorialAbogado::create($historialPayload);
+                     $historialReciente = HistorialAbogado::create($historialPayload);
 
-                     SeerCitados::find($data['id_citado_2'])->update(['id_abogado' => $nuevoAbogado->idAbogado]);
+                     $this->asignarPoderACitado($citado, $nuevoAbogado->idAbogado, $historialReciente->id);
                      return back()->with('success', 'Representante legal registrado y asignado correctamente al citado.');
             }
             else if($data["representate"] == "Si"){
@@ -7127,13 +7141,15 @@ class SeerController extends Controller
                 $nuevoAbogado->representacionDocumento = $nombre_reprecentacion;
                 $nuevoAbogado->cedulaDocumento = $nombre_poder;
                 $nuevoAbogado->anexo_documeto = $nombre_anexo;
-                $nuevoAbogado->save();
+                // Antes se ponían en $data_insertar después de guardar y no
+                // llegaban a la BD: el poder quedaba sin vigencia ni núm. interior.
                 if(isset($data["num_int_pF"])){
-                   $data_insertar["mun_int_patronal"] = $data["num_int_pF"];
+                    $nuevoAbogado->mun_int_patronal = $data["num_int_pF"];
                 }
-                if(isset($data["fecha_vigencia_pF"])){
-                    $data_insertar["fechaVigencia"] = $data["fecha_vigencia_pF"];
+                if($this->esFechaYmd($data["fecha_vigencia_pF"] ?? null)){
+                    $nuevoAbogado->fechaVigencia = $data["fecha_vigencia_pF"];
                 }
+                $nuevoAbogado->save();
 
                 // $nuevoAbogado ya fue creado arriba para poder nombrar carpeta/archivos.
 
@@ -7144,7 +7160,7 @@ class SeerController extends Controller
                 $historialPayload['id_user'] = $id_user_historial;
                 $historialReciente = HistorialAbogado::create($historialPayload);
 
-                SeerCitados::find($data['id_citado_2'])->update(['id_abogado' => $nuevoAbogado->idAbogado, 'id_historial' => $historialReciente->id]);
+                $this->asignarPoderACitado($citado, $nuevoAbogado->idAbogado, $historialReciente->id);
                 return back()->with('success', 'Representante legal registrado y asignado correctamente al citado.');
             }   
         }
@@ -7219,13 +7235,15 @@ class SeerController extends Controller
             $nuevoAbogado->representacionDocumento = $nombre_reprecentacion;
             $nuevoAbogado->cedulaDocumento = $nombre_poder;
             $nuevoAbogado->anexo_documeto = $nombre_anexo;
-            $nuevoAbogado->save();
+            // Antes se ponían en $data_insertar después de guardar y no
+            // llegaban a la BD: el poder quedaba sin vigencia ni núm. interior.
             if(isset($data["num_int"])){
-                $data_insertar["mun_int_patronal"] = $data["num_int"];
+                $nuevoAbogado->mun_int_patronal = $data["num_int"];
             }
-            if(isset($data["fecha_vigencia_Moral"])){
-                $data_insertar["fechaVigencia"] = $data["fecha_vigencia_Moral"];
+            if($this->esFechaYmd($data["fecha_vigencia_Moral"] ?? null)){
+                $nuevoAbogado->fechaVigencia = $data["fecha_vigencia_Moral"];
             }
+            $nuevoAbogado->save();
 
             // $nuevoAbogado ya fue creado arriba para poder nombrar carpeta/archivos.
 
@@ -7236,11 +7254,51 @@ class SeerController extends Controller
             $historialPayload['id_user'] = $id_user_historial;
             $historialReciente = HistorialAbogado::create($historialPayload);
 
-            //SeerCitados::find($data['id_citado_2'])->update(['id_abogado' => $nuevoAbogado->idAbogado, 'id_historial' => $historialReciente->id]);
+            // Antes esta asignación estaba comentada: el poder moral se creaba
+            // pero el citado se quedaba sin él, y al no verlo asignado se
+            // registraba otra vez (folio duplicado).
+            $this->asignarPoderACitado($citado, $nuevoAbogado->idAbogado, $historialReciente->id);
             return back()->with('success', 'Representante legal registrado y asignado correctamente al citado.');
         }
 
         return back()->with('error', 'Tipo de persona inválido.');
+    }
+
+    /**
+     * Deja el poder recién registrado como representante del citado. Si la
+     * audiencia se está capturando, sus citados viven en la sesión
+     * audiencia_data_{solicitud} y audiencia_parte2 / emitir_multas los pasan
+     * a la BD al final, encima de lo que haya: el cambio va en la sesión, igual
+     * que en seleccionar_abogado, o se perdería. Si no, directo a la BD.
+     */
+    private function asignarPoderACitado(SeerCitados $citado, $idAbogado, ?int $idHistorial): void
+    {
+        $sessionKey  = "audiencia_data_{$citado->id_solicitud}";
+        $sessionData = session($sessionKey);
+        $enSesion    = isset($sessionData['citados'])
+            && $sessionData['citados']->contains(fn ($c) => (int) $c->id === (int) $citado->id);
+
+        if (!$enSesion) {
+            $citado->update(['id_abogado' => $idAbogado, 'id_historial' => $idHistorial]);
+            return;
+        }
+
+        $sessionData['citados'] = $sessionData['citados']->map(function ($c) use ($citado, $idAbogado, $idHistorial) {
+            if ((int) $c->id === (int) $citado->id) {
+                $c->id_abogado   = $idAbogado;
+                $c->id_historial = $idHistorial;
+            }
+            return $c;
+        });
+        session([$sessionKey => $sessionData]);
+    }
+
+    // Fecha de un <input type="date"> (AAAA-MM-DD). Lo demás (vacío, "on" del
+    // checkbox "Sin fecha de vigencia") es sin vigencia: a la columna date le
+    // daría error ya con los documentos subidos.
+    private function esFechaYmd($valor): bool
+    {
+        return is_string($valor) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor) === 1;
     }
 
     public function editar_citados(Request $request){
