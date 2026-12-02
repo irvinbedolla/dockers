@@ -20,11 +20,11 @@
             <th style="width: 7%;">MODELO</th>
             <th style="width: 8%;">NO. DE SERIE</th>
             <th style="width: 5%;">ESTADO DE USO</th>
-            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
+            <th style="width: 8%;">DELEGACIÓN</th>
             <th style="width: 8%;">UBICACIÓN FÍSICA</th>
             <th style="width: 17%;">RESGUARDANTE</th>
             <th style="width: 11%;">CARACTERÍSTICAS ESPECÍFICAS</th>
-            <th style="width: 17%;">OBSERVACIONES ADICIONALES</th>
+            <th style="width: 19%;">OBSERVACIONES ADICIONALES</th>
         </tr>
     </thead>
     <tbody>
@@ -36,7 +36,7 @@
                 <td>{{ $d->modelo }}</td>
                 <td>{{ $d->numero_serie ?: 'SN' }}</td>
                 <td>{{ mb_strtoupper(InventarioDispositivo::ESTADOS[$d->estado_uso] ?? $d->estado_uso) }}</td>
-                @include('administracion.inventario.pdf._delegacion', ['bien' => $d])
+                <td>{{ mb_strtoupper($d->delegacion ?? '') }}</td>
                 <td>{{ $d->ubicacion }}</td>
                 <td>
                     {{ $d->resguardante_nombre ?: 'SIN RESGUARDANTE' }}
