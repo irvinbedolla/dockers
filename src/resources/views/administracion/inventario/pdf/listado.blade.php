@@ -1,20 +1,23 @@
 {{--
-    Plantilla de los listados del inventario en PDF (dompdf, A4 vertical):
-    encabezado institucional, título, resumen, tabla y firmas de Elaboró,
-    Revisó y Vo. Bo. El "Página X de Y" lo escribe App\Support\InventarioPdf.
-    Secciones: titulo, resumen, encabezados (los <th>), renglones (los <tr>).
+    Listados del inventario en PDF (dompdf, A4 vertical), de "Exportar datos":
+    App\Http\Controllers\InventarioExportarController y App\Support\InventarioPdf.
+    $tablas trae las tablas elegidas (dispositivos, consumibles, no_localizados);
+    cada una sale en su propia hoja con encabezado institucional, su tabla
+    (vista parcial con el mismo nombre) y firmas de Elaboró, Revisó y Vo. Bo.
+    El "Página X de Y" lo escribe InventarioPdf.
 --}}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>@yield('titulo') · {{ $fecha }}</title>
+    <title>Inventario · {{ $fecha }}</title>
     <style>
         /* A4 vertical y compacto para que quepan más renglones por hoja. */
         @page { margin: 8mm 7mm 10mm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 6.8pt; color: #000; margin: 0; }
 
         .pie { position: fixed; bottom: -6mm; left: 0; right: 0; font-size: 6pt; color: #555; }
+        .salto { page-break-before: always; }
 
         .encabezado { width: 100%; border-collapse: collapse; }
         .encabezado td { vertical-align: middle; padding: 0; }
@@ -45,38 +48,25 @@
         <span>Generado el {{ now()->format('d/m/Y H:i') }}</span>
     </div>
 
-    <table class="encabezado">
-        <tr>
-            <td style="width: 45%;">@if ($logo)<img src="{{ $logo }}" alt="Centro de Conciliación Laboral de Michoacán">@endif</td>
-            <td class="delegacion">DELEGACIÓN ADMINISTRATIVA</td>
-        </tr>
-    </table>
+    @foreach ($tablas as $tabla)
+        <div @if (! $loop->first) class="salto" @endif>
+            <table class="encabezado">
+                <tr>
+                    <td style="width: 45%;">@if ($logo)<img src="{{ $logo }}" alt="Centro de Conciliación Laboral de Michoacán">@endif</td>
+                    <td class="delegacion">DELEGACIÓN ADMINISTRATIVA</td>
+                </tr>
+            </table>
 
-    <table class="titulos">
-        <tr><td class="uno">CENTRO DE CONCILIACIÓN LABORAL DEL ESTADO DE MICHOACÁN DE OCAMPO</td></tr>
-        <tr><td class="dos">@yield('titulo')</td></tr>
-    </table>
+            @include('administracion.inventario.pdf.'.$tabla)
 
-    <div class="datos">
-        <strong>FECHA:</strong> {{ $fecha }} &nbsp;&nbsp;&nbsp;
-        @yield('resumen')
-    </div>
-
-    <table class="lista">
-        <thead>
-            <tr>@yield('encabezados')</tr>
-        </thead>
-        <tbody>
-            @yield('renglones')
-        </tbody>
-    </table>
-
-    <table class="firmas">
-        <tr>
-            <td><div class="linea">ELABORÓ<br>{{ mb_strtoupper($elaboro->name ?? '') }}</div></td>
-            <td><div class="linea">REVISÓ<br>&nbsp;</div></td>
-            <td><div class="linea">Vo. Bo.<br>&nbsp;</div></td>
-        </tr>
-    </table>
+            <table class="firmas">
+                <tr>
+                    <td><div class="linea">ELABORÓ<br>{{ mb_strtoupper($elaboro->name ?? '') }}</div></td>
+                    <td><div class="linea">REVISÓ<br>&nbsp;</div></td>
+                    <td><div class="linea">Vo. Bo.<br>&nbsp;</div></td>
+                </tr>
+            </table>
+        </div>
+    @endforeach
 </body>
 </html>

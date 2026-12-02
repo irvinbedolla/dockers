@@ -46,13 +46,10 @@
                 <button type="button" class="btn btn-light js-historial" data-titulo="Historial de consumibles">
                     <i class="bi bi-clock-history"></i> Historial
                 </button>
-                <a href="{{ route('inventario.consumibles.pdf') }}" class="btn btn-light" target="_blank" rel="noopener"
-                   title="Inventario de lo verificado en PDF, con espacio para firmas">
-                    <i class="bi bi-file-earmark-pdf"></i> PDF para firma
-                </a>
-                <a href="{{ route('inventario.consumibles.exportar') }}" class="btn btn-light" title="El Excel incluye sólo lo que está verificado">
-                    <i class="bi bi-file-earmark-excel"></i> Exportar verificados
-                </a>
+                <button type="button" class="btn btn-light" data-bs-toggle="modal" data-bs-target="#inv-modal-exportar"
+                        title="PDF para firma o Excel, con las tablas que elijas">
+                    <i class="bi bi-download"></i> Exportar datos
+                </button>
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#inv-modal-nuevo">
                     <i class="bi bi-plus-lg"></i> Nuevo consumible
                 </button>
@@ -316,6 +313,8 @@
             </div>
         </div>
     </div>
+
+    @include('administracion.inventario._exportar', ['actual' => 'consumibles'])
 
     <div class="inv-avisos" id="inv-avisos" aria-live="polite"></div>
 @endsection

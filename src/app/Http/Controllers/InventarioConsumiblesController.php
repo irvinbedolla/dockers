@@ -2,17 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\InventarioConsumiblesExport;
 use App\Models\InventarioConsumible;
 use App\Models\InventarioConsumibleMovimiento;
 use App\Models\InventarioDispositivo;
 use App\Models\User;
-use App\Support\InventarioPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Administración → Inventario → Consumibles (sólo Super Usuario; lo pide la ruta).
@@ -273,27 +270,6 @@ class InventarioConsumiblesController extends Controller
                 'cambios'     => $cambios,
             ];
         }));
-    }
-
-    public function exportar()
-    {
-        // Sólo lo verificado (y los movimientos de eso): el Excel es el inventario oficial.
-        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
-        $movimientos = InventarioConsumibleMovimiento::with('consumible:id,descripcion,marca,modelo,unidad')
-            ->whereIn('consumible_id', $consumibles->pluck('id'))
-            ->orderBy('id')->get();
-
-        return Excel::download(new InventarioConsumiblesExport($consumibles, $movimientos),
-            'inventario_consumibles_'.now()->format('Y-m-d_His').'.xlsx');
-    }
-
-    /** Inventario de consumibles para firma: como el Excel, sólo lo verificado. */
-    public function pdf()
-    {
-        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
-
-        return InventarioPdf::listado('administracion.inventario.pdf.consumibles',
-            ['consumibles' => $consumibles], 'inventario_consumibles_'.now()->format('Y-m-d').'.pdf');
     }
 
     private function aMayusculas(Request $request): void

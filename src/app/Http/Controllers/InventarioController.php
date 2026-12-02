@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\InventarioExport;
 use App\Models\InventarioDispositivo;
 use App\Models\InventarioHistorial;
 use App\Models\User;
@@ -12,7 +11,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Administración → Inventario (sólo Super Usuario; lo pide la ruta).
@@ -25,6 +23,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *
  * Un dispositivo dado de baja (no pertenece al inventario) no se borra: queda
  * de sólo lectura, fuera de los Excel y PDF, y se puede reactivar.
+ * Los Excel y PDF de listados: InventarioExportarController.
  */
 class InventarioController extends Controller
 {
@@ -327,14 +326,6 @@ class InventarioController extends Controller
         }));
     }
 
-    public function exportar()
-    {
-        // Sólo lo verificado: el Excel es el inventario oficial, lo pendiente de revisar no sale.
-        $dispositivos = InventarioDispositivo::activos()->where('verificado', true)->orderBy('id')->get();
-
-        return Excel::download(new InventarioExport($dispositivos), 'inventario_'.now()->format('Y-m-d_His').'.xlsx');
-    }
-
     /** Tarjeta de resguardo interno de un dispositivo, en PDF para imprimir y firmar. */
     public function resguardo(int $id)
     {
@@ -347,26 +338,6 @@ class InventarioController extends Controller
             'logo'  => InventarioPdf::logo(),
         ])->setPaper('letter', 'landscape')
             ->stream('resguardo_'.$dispositivo->id.'.pdf');
-    }
-
-    /** Relación de dispositivos no localizados, con la explicación de cada uno. */
-    public function noLocalizadosPdf()
-    {
-        $dispositivos = InventarioDispositivo::activos()->where('no_localizado', true)
-            ->with('reportoNoLocalizado:id,name')
-            ->orderBy('no_localizado_at')->orderBy('id')->get();
-
-        return InventarioPdf::listado('administracion.inventario.pdf.no_localizados',
-            ['dispositivos' => $dispositivos], 'no_localizados_'.now()->format('Y-m-d').'.pdf');
-    }
-
-    /** Inventario de dispositivos para firma: como el Excel, sólo lo verificado. */
-    public function pdf()
-    {
-        $dispositivos = InventarioDispositivo::activos()->where('verificado', true)->orderBy('id')->get();
-
-        return InventarioPdf::listado('administracion.inventario.pdf.dispositivos',
-            ['dispositivos' => $dispositivos], 'inventario_dispositivos_'.now()->format('Y-m-d').'.pdf');
     }
 
     /** Campos de texto que se guardan en mayúsculas. */

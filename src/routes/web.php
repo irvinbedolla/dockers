@@ -452,8 +452,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             // Inventario de dispositivos: se corrige en la tabla mientras no tenga el check (App\Http\Controllers\InventarioController).
             Route::get('administracion/inventario',                      [App\Http\Controllers\InventarioController::class, 'index'])->name('inventario.index');
             Route::get('administracion/inventario/historial',            [App\Http\Controllers\InventarioController::class, 'historial'])->name('inventario.historial');
-            Route::get('administracion/inventario/exportar',             [App\Http\Controllers\InventarioController::class, 'exportar'])->name('inventario.exportar');
-            Route::post('administracion/inventario',                     [App\Http\Controllers\InventarioController::class, 'guardar'])->name('inventario.guardar');
+            // "Exportar datos": PDF para firma o Excel con las tablas elegidas (dispositivos, consumibles, no localizados).
+            Route::get('administracion/inventario/exportar',             App\Http\Controllers\InventarioExportarController::class)->name('inventario.exportar');
+            Route::post('administracion/inventario',                    [App\Http\Controllers\InventarioController::class, 'guardar'])->name('inventario.guardar');
             Route::put('administracion/inventario/{id}',                 [App\Http\Controllers\InventarioController::class, 'actualizar'])->name('inventario.actualizar')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/verificar',     [App\Http\Controllers\InventarioController::class, 'verificar'])->name('inventario.verificar')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/revision',      [App\Http\Controllers\InventarioController::class, 'revision'])->name('inventario.revision')->whereNumber('id');
@@ -461,13 +462,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('administracion/inventario/{id}/localizacion',  [App\Http\Controllers\InventarioController::class, 'localizacion'])->name('inventario.localizacion')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/baja',          [App\Http\Controllers\InventarioController::class, 'baja'])->name('inventario.baja')->whereNumber('id');
             Route::get('administracion/inventario/{id}/resguardo',       [App\Http\Controllers\InventarioController::class, 'resguardo'])->name('inventario.resguardo')->whereNumber('id');
-            Route::get('administracion/inventario/no-localizados',       [App\Http\Controllers\InventarioController::class, 'noLocalizadosPdf'])->name('inventario.no_localizados');
-            Route::get('administracion/inventario/pdf',                  [App\Http\Controllers\InventarioController::class, 'pdf'])->name('inventario.pdf');
             // Consumibles: la existencia sólo cambia con entradas, salidas y ajustes (App\Http\Controllers\InventarioConsumiblesController).
             Route::get('administracion/inventario/consumibles',                    [App\Http\Controllers\InventarioConsumiblesController::class, 'index'])->name('inventario.consumibles.index');
             Route::get('administracion/inventario/consumibles/historial',          [App\Http\Controllers\InventarioConsumiblesController::class, 'historial'])->name('inventario.consumibles.historial');
-            Route::get('administracion/inventario/consumibles/exportar',           [App\Http\Controllers\InventarioConsumiblesController::class, 'exportar'])->name('inventario.consumibles.exportar');
-            Route::get('administracion/inventario/consumibles/pdf',                [App\Http\Controllers\InventarioConsumiblesController::class, 'pdf'])->name('inventario.consumibles.pdf');
             Route::post('administracion/inventario/consumibles',                   [App\Http\Controllers\InventarioConsumiblesController::class, 'guardar'])->name('inventario.consumibles.guardar');
             Route::put('administracion/inventario/consumibles/{id}',               [App\Http\Controllers\InventarioConsumiblesController::class, 'actualizar'])->name('inventario.consumibles.actualizar')->whereNumber('id');
             Route::patch('administracion/inventario/consumibles/{id}/verificar',   [App\Http\Controllers\InventarioConsumiblesController::class, 'verificar'])->name('inventario.consumibles.verificar')->whereNumber('id');

@@ -16,7 +16,7 @@ class InventarioConsumiblesSheet extends InventarioHojaFormato
 
     public function title(): string
     {
-        return 'Existencias';
+        return 'Consumibles';
     }
 
     protected function subtitulo(): string
