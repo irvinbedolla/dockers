@@ -681,7 +681,7 @@
                                                 <div class="col-xs-12 col-sm-12 col-md-6">
                                                     <div class="form-group">
                                                         <label for="name">RFC <span style="color:red;">(*)</span></label>
-                                                        <input type="text" name="rfc_moral" id="rfc_moral" class="form-control" minlength="13" maxlength="13" oninput="this.value = this.value.toUpperCase()" > 
+                                                        <input type="text" name="rfc_moral" id="rfc_moral" class="form-control" minlength="12" maxlength="12" oninput="this.value = this.value.toUpperCase()" > 
                                                         <div class="invalid-feedback">
                                                             El nombre es obligatorio.
                                                         </div>
