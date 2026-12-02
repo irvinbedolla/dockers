@@ -15,15 +15,16 @@
     <thead>
         <tr>
             <th style="width: 3%;">NUM.</th>
-            <th style="width: 9%;">DESCRIPCIÓN</th>
-            <th style="width: 7%;">MARCA</th>
+            <th style="width: 8%;">DESCRIPCIÓN</th>
+            <th style="width: 6%;">MARCA</th>
             <th style="width: 7%;">MODELO</th>
             <th style="width: 8%;">NO. DE SERIE</th>
             <th style="width: 5%;">ESTADO DE USO</th>
+            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
             <th style="width: 8%;">UBICACIÓN FÍSICA</th>
-            <th style="width: 19%;">RESGUARDANTE</th>
-            <th style="width: 12%;">CARACTERÍSTICAS ESPECÍFICAS</th>
-            <th style="width: 22%;">OBSERVACIONES ADICIONALES</th>
+            <th style="width: 17%;">RESGUARDANTE</th>
+            <th style="width: 11%;">CARACTERÍSTICAS ESPECÍFICAS</th>
+            <th style="width: 17%;">OBSERVACIONES ADICIONALES</th>
         </tr>
     </thead>
     <tbody>
@@ -35,6 +36,7 @@
                 <td>{{ $d->modelo }}</td>
                 <td>{{ $d->numero_serie ?: 'SN' }}</td>
                 <td>{{ mb_strtoupper(InventarioDispositivo::ESTADOS[$d->estado_uso] ?? $d->estado_uso) }}</td>
+                @include('administracion.inventario.pdf._delegacion', ['bien' => $d])
                 <td>{{ $d->ubicacion }}</td>
                 <td>
                     {{ $d->resguardante_nombre ?: 'SIN RESGUARDANTE' }}
@@ -47,7 +49,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="10" class="vacio">No hay dispositivos verificados.</td></tr>
+            <tr><td colspan="11" class="vacio">No hay dispositivos verificados.</td></tr>
         @endforelse
     </tbody>
 </table>

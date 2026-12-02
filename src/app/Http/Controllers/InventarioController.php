@@ -360,6 +360,8 @@ class InventarioController extends Controller
             'estado_uso'          => 'required|in:bueno,regular,malo',
             'razon_malo'          => 'nullable|required_if:estado_uso,malo|string|max:1000',
             'ubicacion'           => 'required|string|max:150',
+            'delegacion'          => ['required', Rule::in(InventarioDispositivo::DELEGACIONES)],
+            'departamento'        => ['required', Rule::in(InventarioDispositivo::DEPARTAMENTOS)],
             'resguardante_id'     => 'nullable|integer|exists:users,id',
             'resguardante_nombre' => 'nullable|string|max:191',
             'resguardante_puesto' => 'nullable|string|max:150',
@@ -378,6 +380,10 @@ class InventarioController extends Controller
             'estado_uso.in'          => 'El estado de uso debe ser bueno, regular o malo.',
             'razon_malo.required_if' => 'Explica por qué el dispositivo está en mal estado.',
             'ubicacion.required'     => 'Falta la ubicación física.',
+            'delegacion.required'    => 'Elige la delegación.',
+            'delegacion.in'          => 'Elige una delegación de la lista.',
+            'departamento.required'  => 'Elige el departamento (Sistemas o Administrativo).',
+            'departamento.in'        => 'El departamento debe ser Sistemas o Administrativo.',
             'resguardante_id.exists' => 'El usuario resguardante no existe.',
         ]);
 

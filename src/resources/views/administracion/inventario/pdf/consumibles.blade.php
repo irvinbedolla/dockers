@@ -14,15 +14,16 @@
     <thead>
         <tr>
             <th style="width: 3%;">NUM.</th>
-            <th style="width: 15%;">DESCRIPCIÓN</th>
-            <th style="width: 10%;">MARCA</th>
-            <th style="width: 9%;">MODELO</th>
+            <th style="width: 13%;">DESCRIPCIÓN</th>
+            <th style="width: 9%;">MARCA</th>
+            <th style="width: 8%;">MODELO</th>
             <th style="width: 8%;">EXISTENCIA</th>
-            <th style="width: 7%;">MÍNIMO</th>
-            <th style="width: 9%;">NIVEL DE EXISTENCIA</th>
-            <th style="width: 9%;">UBICACIÓN FÍSICA</th>
-            <th style="width: 18%;">PERSONA A CARGO</th>
-            <th style="width: 12%;">OBSERVACIONES ADICIONALES</th>
+            <th style="width: 6%;">MÍNIMO</th>
+            <th style="width: 8%;">NIVEL DE EXISTENCIA</th>
+            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
+            <th style="width: 8%;">UBICACIÓN FÍSICA</th>
+            <th style="width: 16%;">PERSONA A CARGO</th>
+            <th style="width: 11%;">OBSERVACIONES ADICIONALES</th>
         </tr>
     </thead>
     <tbody>
@@ -35,6 +36,7 @@
                 <td><strong>{{ $c->cantidad }}</strong> {{ $c->unidad }}</td>
                 <td>{{ $c->minimo !== null ? $c->minimo.' '.$c->unidad : '' }}</td>
                 <td>{{ $niveles[$c->nivel()] }}</td>
+                @include('administracion.inventario.pdf._delegacion', ['bien' => $c])
                 <td>{{ $c->ubicacion }}</td>
                 <td>
                     {{ $c->responsable_nombre ?: 'SIN RESPONSABLE' }}
@@ -43,7 +45,7 @@
                 <td class="texto">{{ $c->observaciones }}</td>
             </tr>
         @empty
-            <tr><td colspan="10" class="vacio">No hay consumibles verificados.</td></tr>
+            <tr><td colspan="11" class="vacio">No hay consumibles verificados.</td></tr>
         @endforelse
     </tbody>
 </table>

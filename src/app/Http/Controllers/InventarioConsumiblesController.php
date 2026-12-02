@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -290,7 +291,9 @@ class InventarioConsumiblesController extends Controller
             'unidad'             => 'required|string|max:40',
             'minimo'             => 'nullable|integer|min:0|max:1000000',
             'ubicacion'          => 'required|string|max:150',
-            'responsable_id'     => 'nullable|integer|exists:users,id',
+            'delegacion'         => ['required', Rule::in(InventarioDispositivo::DELEGACIONES)],
+            'departamento'       => ['required', Rule::in(InventarioDispositivo::DEPARTAMENTOS)],
+            'responsable_id'    => 'nullable|integer|exists:users,id',
             'responsable_nombre' => 'nullable|string|max:191',
             'responsable_puesto' => 'nullable|string|max:150',
             'observaciones'      => 'nullable|string|max:2000',
@@ -305,6 +308,10 @@ class InventarioConsumiblesController extends Controller
             'minimo.integer'        => 'El mínimo debe ser un número entero.',
             'minimo.min'            => 'El mínimo no puede ser negativo.',
             'ubicacion.required'    => 'Falta la ubicación física.',
+            'delegacion.required'   => 'Elige la delegación.',
+            'delegacion.in'         => 'Elige una delegación de la lista.',
+            'departamento.required' => 'Elige el departamento (Sistemas o Administrativo).',
+            'departamento.in'       => 'El departamento debe ser Sistemas o Administrativo.',
             'responsable_id.exists' => 'El usuario a cargo no existe.',
             'cantidad.required'     => 'Falta la cantidad con la que se da de alta.',
             'cantidad.integer'      => 'La cantidad debe ser un número entero.',

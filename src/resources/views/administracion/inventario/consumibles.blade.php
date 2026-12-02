@@ -27,6 +27,8 @@
         'agotado'     => 'Agotados',
     ];
     $textoNivel = ['bajo' => 'Por agotarse', 'agotado' => 'Agotado'];
+    $delegaciones = App\Models\InventarioDispositivo::DELEGACIONES;
+    $departamentos = App\Models\InventarioDispositivo::DEPARTAMENTOS;
 @endphp
 
 @section('page_css')
@@ -81,7 +83,7 @@
 
             <div class="tn-tarjeta inv-tabla-caja">
                 <div class="inv-scroll">
-                    <table class="table inv-tabla" id="inv-tabla" style="min-width: 1600px;">
+                    <table class="table inv-tabla" id="inv-tabla" style="min-width: 1900px;">
                         <thead>
                             <tr>
                                 <th class="inv-col-check" title="Verificado"><i class="bi bi-check2-square"></i></th>
@@ -93,6 +95,8 @@
                                 <th>Unidad</th>
                                 <th title="Por debajo de este número se marca «Por agotarse»">Mínimo</th>
                                 <th>Ubicación física</th>
+                                <th>Delegación</th>
+                                <th>Departamento</th>
                                 <th>Persona a cargo</th>
                                 <th>Puesto</th>
                                 <th>Observaciones</th>
@@ -125,6 +129,22 @@
                                     <td><input type="number" class="form-control inv-in inv-w-xs" data-campo="minimo" value="{{ $c->minimo }}" min="0" step="1" @disabled($bloqueado) aria-label="Mínimo" placeholder="—"></td>
                                     <td><input type="text" class="form-control inv-in inv-w-m" data-campo="ubicacion" value="{{ $c->ubicacion }}" list="inv-ubicaciones" maxlength="150" @disabled($bloqueado) aria-label="Ubicación física"></td>
                                     <td>
+                                        <select class="form-select inv-in inv-w-sel" data-campo="delegacion" @disabled($bloqueado) aria-label="Delegación">
+                                            <option value="">Elegir…</option>
+                                            @foreach ($delegaciones as $delegacion)
+                                                <option value="{{ $delegacion }}" @selected($c->delegacion === $delegacion)>{{ $delegacion }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select class="form-select inv-in inv-w-sel" data-campo="departamento" @disabled($bloqueado) aria-label="Departamento">
+                                            <option value="">Elegir…</option>
+                                            @foreach ($departamentos as $departamento)
+                                                <option value="{{ $departamento }}" @selected($c->departamento === $departamento)>{{ $departamento }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
                                         <input type="text" class="form-control inv-in inv-w-l js-resguardante" data-campo="responsable_nombre" value="{{ $c->responsable_nombre }}"
                                                list="inv-usuarios" maxlength="191" @disabled($bloqueado) aria-label="Persona a cargo" placeholder="Elegir usuario o escribir">
                                         <input type="hidden" class="inv-in" data-campo="responsable_id" value="{{ $c->responsable_id }}">
@@ -146,9 +166,9 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="13" class="inv-vacio">Aún no hay consumibles. Agrega el primero con «Nuevo consumible».</td></tr>
+                                <tr><td colspan="15" class="inv-vacio">Aún no hay consumibles. Agrega el primero con «Nuevo consumible».</td></tr>
                             @endforelse
-                            <tr id="inv-sin-resultados" hidden><td colspan="13" class="inv-vacio">Ningún consumible coincide con el filtro.</td></tr>
+                            <tr id="inv-sin-resultados" hidden><td colspan="15"class="inv-vacio">Ningún consumible coincide con el filtro.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -215,6 +235,24 @@
                         <div class="col-12">
                             <label class="form-label" for="n-ubicacion">Ubicación física *</label>
                             <input type="text" class="form-control" id="n-ubicacion" name="ubicacion" list="inv-ubicaciones" maxlength="150" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="n-delegacion">Delegación *</label>
+                            <select class="form-select" id="n-delegacion" name="delegacion" required>
+                                <option value="">Elegir…</option>
+                                @foreach ($delegaciones as $delegacion)
+                                    <option value="{{ $delegacion }}">{{ $delegacion }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="n-departamento">Departamento *</label>
+                            <select class="form-select" id="n-departamento" name="departamento" required>
+                                <option value="">Elegir…</option>
+                                @foreach ($departamentos as $departamento)
+                                    <option value="{{ $departamento }}">{{ $departamento }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="n-responsable">Persona a cargo</label>
@@ -324,7 +362,7 @@
     (function () {
         'use strict';
 
-        var CAMPOS = ['descripcion', 'marca', 'modelo', 'unidad', 'minimo', 'ubicacion',
+        var CAMPOS = ['descripcion', 'marca', 'modelo', 'unidad', 'minimo', 'ubicacion', 'delegacion', 'departamento',
             'responsable_id', 'responsable_nombre', 'responsable_puesto', 'observaciones'];
         var NIVELES = { bajo: 'Por agotarse', agotado: 'Agotado' };
         var URL_HISTORIAL = @json(route('inventario.consumibles.historial'));
@@ -335,9 +373,10 @@
         var formMov = document.getElementById('inv-form-mov');
         var filtroActual = 'todos';
 
-        var USUARIOS = {};
+        // Nombre → id y delegación de los usuarios del datalist.
+        var USUARIOS = {}, DELEGACION_USUARIO = {};
         document.querySelectorAll('#inv-usuarios option').forEach(function (o) {
-            if (!(o.value in USUARIOS)) USUARIOS[o.value] = o.dataset.id;
+            if (!(o.value in USUARIOS)) { USUARIOS[o.value] = o.dataset.id; DELEGACION_USUARIO[o.value] = o.textContent.trim(); }
         });
 
         /* ---------- utilidades ---------- */
@@ -405,13 +444,19 @@
             return datos;
         }
 
-        /* Persona a cargo: si el nombre coincide con un usuario se guarda su id y se propone su último puesto. */
-        function enlazarResponsable(nombreInput, idInput, puestoInput) {
-            var id = USUARIOS[nombreInput.value.trim().toUpperCase()] || '';
+        /* Persona a cargo: si el nombre coincide con un usuario se guarda su id y se proponen su último puesto y su delegación. */
+        function enlazarResponsable(nombreInput, idInput, puestoInput, delegacionSelect) {
+            var nombreUsuario = nombreInput.value.trim().toUpperCase();
+            var id = USUARIOS[nombreUsuario] || '';
             idInput.value = id;
             if (id && puestoInput && !puestoInput.value.trim() && PUESTOS[id]) {
                 puestoInput.value = PUESTOS[id];
                 puestoInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            var delegacion = DELEGACION_USUARIO[nombreUsuario];
+            if (delegacion && delegacionSelect && !delegacionSelect.disabled && !delegacionSelect.value
+                && delegacionSelect.querySelector('option[value="' + delegacion + '"]')) {
+                delegacionSelect.value = delegacion;
             }
         }
 
@@ -527,7 +572,7 @@
                         || (filtroActual === 'bajo' && o.nivel === 'bajo')
                         || (filtroActual === 'agotado' && o.nivel === 'agotado');
                     if (ok && q) {
-                        var hay = [o.id, o.descripcion, o.marca, o.modelo, o.unidad, o.ubicacion, o.responsable_nombre,
+                        var hay = [o.id, o.descripcion, o.marca, o.modelo, o.unidad, o.ubicacion, o.delegacion, o.departamento, o.responsable_nombre,
                             o.responsable_puesto, o.observaciones].map(texto).join(' ').toLowerCase();
                         ok = hay.indexOf(q) !== -1;
                     }
@@ -556,7 +601,7 @@
             var tr = e.target.closest('tr.inv-fila');
             if (!tr || !e.target.classList.contains('inv-in')) return;
             if (e.target.classList.contains('js-resguardante')) {
-                enlazarResponsable(e.target, campo(tr, 'responsable_id'), campo(tr, 'responsable_puesto'));
+                enlazarResponsable(e.target, campo(tr, 'responsable_id'), campo(tr, 'responsable_puesto'), campo(tr, 'delegacion'));
             }
             e.target.classList.remove('is-invalid');
             revisarSucio(tr);
@@ -763,7 +808,7 @@
         var errorNuevo = document.getElementById('inv-nuevo-error');
 
         formNuevo.querySelector('.js-resguardante').addEventListener('input', function () {
-            enlazarResponsable(this, formNuevo.elements.responsable_id, formNuevo.elements.responsable_puesto);
+            enlazarResponsable(this, formNuevo.elements.responsable_id, formNuevo.elements.responsable_puesto, formNuevo.elements.delegacion);
         });
         formNuevo.addEventListener('input', function (e) { e.target.classList.remove('is-invalid'); });
 

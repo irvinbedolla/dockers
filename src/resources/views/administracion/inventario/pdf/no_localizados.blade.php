@@ -10,14 +10,15 @@
     <thead>
         <tr>
             <th style="width: 3%;">NUM.</th>
-            <th style="width: 10%;">DESCRIPCIÓN</th>
-            <th style="width: 7%;">MARCA</th>
-            <th style="width: 8%;">MODELO</th>
+            <th style="width: 9%;">DESCRIPCIÓN</th>
+            <th style="width: 6%;">MARCA</th>
+            <th style="width: 7%;">MODELO</th>
             <th style="width: 8%;">NO. DE SERIE</th>
-            <th style="width: 9%;">ÚLTIMA UBICACIÓN REGISTRADA</th>
-            <th style="width: 19%;">RESGUARDANTE</th>
-            <th style="width: 25%;">EXPLICACIÓN</th>
-            <th style="width: 11%;">REPORTADO</th>
+            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
+            <th style="width: 8%;">ÚLTIMA UBICACIÓN REGISTRADA</th>
+            <th style="width: 17%;">RESGUARDANTE</th>
+            <th style="width: 22%;">EXPLICACIÓN</th>
+            <th style="width: 10%;">REPORTADO</th>
         </tr>
     </thead>
     <tbody>
@@ -28,6 +29,7 @@
                 <td>{{ $d->marca }}</td>
                 <td>{{ $d->modelo }}</td>
                 <td>{{ $d->numero_serie ?: 'SN' }}</td>
+                @include('administracion.inventario.pdf._delegacion', ['bien' => $d])
                 <td>{{ $d->ubicacion }}</td>
                 <td>
                     {{ $d->resguardante_nombre ?: 'SIN RESGUARDANTE' }}
@@ -40,7 +42,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="9" class="vacio">No hay bienes marcados como no localizados.</td></tr>
+            <tr><td colspan="10" class="vacio">No hay bienes marcados como no localizados.</td></tr>
         @endforelse
     </tbody>
 </table>
