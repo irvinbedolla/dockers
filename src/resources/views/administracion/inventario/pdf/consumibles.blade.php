@@ -12,16 +12,16 @@
 @endsection
 
 @section('encabezados')
-    <th style="width: 4%;">NUM.</th>
-    <th style="width: 17%;">DESCRIPCIÓN</th>
-    <th style="width: 9%;">MARCA</th>
+    <th style="width: 3%;">NUM.</th>
+    <th style="width: 15%;">DESCRIPCIÓN</th>
+    <th style="width: 10%;">MARCA</th>
     <th style="width: 9%;">MODELO</th>
-    <th style="width: 9%;">EXISTENCIA</th>
-    <th style="width: 8%;">MÍNIMO</th>
+    <th style="width: 8%;">EXISTENCIA</th>
+    <th style="width: 7%;">MÍNIMO</th>
     <th style="width: 9%;">NIVEL DE EXISTENCIA</th>
-    <th style="width: 10%;">UBICACIÓN FÍSICA</th>
-    <th style="width: 14%;">PERSONA A CARGO</th>
-    <th style="width: 11%;">OBSERVACIONES ADICIONALES</th>
+    <th style="width: 9%;">UBICACIÓN FÍSICA</th>
+    <th style="width: 18%;">PERSONA A CARGO</th>
+    <th style="width: 12%;">OBSERVACIONES ADICIONALES</th>
 @endsection
 
 @section('renglones')

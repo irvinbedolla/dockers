@@ -13,16 +13,16 @@
 @endsection
 
 @section('encabezados')
-    <th style="width: 4%;">NUM.</th>
-    <th style="width: 10%;">DESCRIPCIÓN</th>
+    <th style="width: 3%;">NUM.</th>
+    <th style="width: 9%;">DESCRIPCIÓN</th>
     <th style="width: 7%;">MARCA</th>
-    <th style="width: 8%;">MODELO</th>
-    <th style="width: 9%;">NO. DE SERIE</th>
-    <th style="width: 6%;">ESTADO DE USO</th>
-    <th style="width: 9%;">UBICACIÓN FÍSICA</th>
-    <th style="width: 15%;">RESGUARDANTE</th>
-    <th style="width: 14%;">CARACTERÍSTICAS ESPECÍFICAS</th>
-    <th style="width: 18%;">OBSERVACIONES ADICIONALES</th>
+    <th style="width: 7%;">MODELO</th>
+    <th style="width: 8%;">NO. DE SERIE</th>
+    <th style="width: 5%;">ESTADO DE USO</th>
+    <th style="width: 8%;">UBICACIÓN FÍSICA</th>
+    <th style="width: 19%;">RESGUARDANTE</th>
+    <th style="width: 12%;">CARACTERÍSTICAS ESPECÍFICAS</th>
+    <th style="width: 22%;">OBSERVACIONES ADICIONALES</th>
 @endsection
 
 @section('renglones')
