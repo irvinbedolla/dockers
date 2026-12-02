@@ -138,6 +138,24 @@
         .pd-vacio .bi { font-size: 30px; color: #CEA845; display: block; margin-bottom: 6px; }
         @media (max-width: 520px) { .pd-dato { grid-template-columns: 1fr; } }
 
+        /* Buscador de poderes: la lupa va junto a las pestañas. */
+        .ll-tabsbar { display: flex; align-items: flex-end; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--tn-borde); }
+        .ll-tabsbar .ll-tabs { margin-bottom: 0; border-bottom: 0; }
+        .ll-tab--buscar { padding: 9px 12px 10px; font-size: 16px; color: var(--tn-verde); border-radius: 8px 8px 0 0; }
+        .ll-tab--buscar:hover, .ll-tab--buscar:focus-visible { background: #F1F4F4; }
+        .bp-campo { position: relative; margin-bottom: 6px; }
+        .bp-campo .bi-search { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--tn-tenue); }
+        #bpTexto.form-control { padding-left: 40px; min-height: 46px; font-size: 16px; }
+        .bp-ayuda { font-size: 12.5px; color: var(--tn-tenue); margin-bottom: 10px; }
+        .bp-lista { display: grid; gap: 8px; }
+        .bp-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--tn-borde); border-radius: 10px; background: #fff; padding: 10px 12px; cursor: pointer; }
+        .bp-item:hover, .bp-item:focus-visible { border-color: var(--tn-verde); background: #F7F9F9; }
+        .bp-item__nombre { font-weight: 800; color: var(--tn-tinta); font-size: 14.5px; overflow-wrap: anywhere; }
+        .bp-item__rep { font-size: 13px; color: var(--tn-suave); }
+        .bp-item__meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+        .bp-item .bi-chevron-right { color: var(--tn-tenue); grid-row: 1 / span 2; grid-column: 2; }
+        .bp-volver { border: 0; background: none; padding: 0; margin-bottom: 10px; font-weight: 700; font-size: 13.5px; color: var(--tn-verde); }
+
         @media (max-width: 720px) {
             .ll-item { grid-template-columns: 1fr; gap: 8px; }
             .ll-parte { grid-template-columns: 1fr auto; }
@@ -192,7 +210,14 @@
 
             <div class="ll-mensaje" id="llMensaje" role="alert" hidden></div>
 
-            <div class="ll-tabs" id="llTabs" role="tablist"></div>
+            <div class="ll-tabsbar">
+                <div class="ll-tabs" id="llTabs" role="tablist"></div>
+                @if ($buscaPoderes)
+                    <button type="button" class="ll-tab ll-tab--buscar" id="llBuscarPoder" title="Buscar un poder" aria-label="Buscar un poder">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                    </button>
+                @endif
+            </div>
 
             <div class="ll-barra">
                 <input type="search" class="form-control" id="llBuscar" placeholder="Buscar por nombre, NUE, sala o conciliador" autocomplete="off">
@@ -225,6 +250,38 @@
             </div>
         </div>
     </div>
+    @if ($buscaPoderes)
+        {{-- Buscador de poderes (sólo lectura): por empresa, representante, RFC o folio. --}}
+        <div class="modal fade" id="llPoderesModal" tabindex="-1" aria-labelledby="llPoderesTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="llPoderesTitulo">Buscar un poder</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="bpBuscador">
+                            <div class="bp-campo">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                                <input type="search" class="form-control" id="bpTexto" maxlength="80" autocomplete="off"
+                                       placeholder="Empresa, representante, RFC o folio" aria-describedby="bpAyuda">
+                            </div>
+                            <div class="bp-ayuda" id="bpAyuda">Escribe al menos 3 letras; busca solo mientras escribes.</div>
+                            <div class="bp-lista" id="bpLista" aria-live="polite"></div>
+                        </div>
+                        <div id="bpDetalle" hidden>
+                            <button type="button" class="bp-volver" id="bpVolver"><i class="bi bi-arrow-left"></i> Volver a los resultados</button>
+                            <div id="bpDetalleCuerpo"></div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <span class="me-auto small" style="color: var(--tn-tenue);"><i class="bi bi-eye"></i> Sólo consulta: no se puede editar</span>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 @endsection
 
 @section('scripts')
@@ -233,6 +290,8 @@
     var URL_DATOS = @json($urlDatos);
     var URL_MARCAR = @json($marca ? route('llegadas.marcar', ['tipo' => '__T__', 'id' => '__ID__']) : null);
     var URL_PODER = @json(route('llegadas.poder', ['id' => '__ID__']));
+    var URL_PODERES = @json($buscaPoderes ? route('llegadas.poderes') : null);
+    var URL_PODER_VER = @json($buscaPoderes ? route('llegadas.poderes.ver', ['folio' => '__F__']) : null);
     var TOKEN = @json(csrf_token());
     var URL_OBS = {!! json_encode($autorObs ? route('llegadas.observaciones', ['tipo' => '__T__', 'id' => '__ID__']) : null) !!};
     // Como quién anoto observaciones: 'recepcion', 'conciliador' o null.
@@ -604,6 +663,88 @@
             })
             .catch(function () { poderCuerpo.innerHTML = '<div class="pd-vacio">Sin conexión; intenta de nuevo.</div>'; });
     });
+
+    // Buscador de poderes: desde la 3a letra, cuando deja de teclear un momento.
+    (function () {
+        var modal = document.getElementById('llPoderesModal');
+        var boton = document.getElementById('llBuscarPoder');
+        if (!modal || !boton || !URL_PODERES) { return; }
+        var campo = document.getElementById('bpTexto');
+        var lista = document.getElementById('bpLista');
+        var buscador = document.getElementById('bpBuscador');
+        var detalle = document.getElementById('bpDetalle');
+        var detalleCuerpo = document.getElementById('bpDetalleCuerpo');
+        var espera = null, pedido = null, ultimo = '';
+        var PAUSA = 400, MINIMO = 3;
+
+        function mensaje(html) { lista.innerHTML = '<div class="pd-vacio">' + html + '</div>'; }
+        function chips(p) {
+            var est = p.estatus === 'Validado' ? 'is-ok' : 'is-aviso';
+            var vig = p.vigencia
+                ? (p.vigencia.vencido ? '<span class="pd-chip is-mal">Venció ' + esc(p.vigencia.fecha) + '</span>' : '<span class="pd-chip is-ok">Vigente al ' + esc(p.vigencia.fecha) + '</span>')
+                : '';
+            return '<span class="pd-chip">Folio ' + esc(p.folio) + '</span><span class="pd-chip ' + est + '">' + esc(p.estatus) + '</span>' + vig +
+                '<span class="pd-chip">' + esc(p.tipo) + '</span>' + (p.rfc ? '<span class="pd-chip">RFC ' + esc(p.rfc) + '</span>' : '');
+        }
+        function verLista() { detalle.hidden = true; buscador.hidden = false; campo.focus(); }
+
+        function buscar() {
+            var texto = campo.value.trim();
+            if (texto.length < MINIMO) {
+                ultimo = '';
+                if (pedido) { pedido.abort(); }
+                lista.innerHTML = '';
+                return;
+            }
+            if (texto === ultimo) { return; }
+            ultimo = texto;
+            if (pedido) { pedido.abort(); }
+            pedido = window.AbortController ? new AbortController() : null;
+            mensaje('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Buscando…');
+            fetch(URL_PODERES + '?q=' + encodeURIComponent(texto), { headers: { 'Accept': 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal: pedido ? pedido.signal : undefined })
+                .then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
+                .then(function (j) {
+                    var poderes = j.poderes || [];
+                    if (!poderes.length) { mensaje('<i class="bi bi-search"></i>No se encontró ningún poder con «' + esc(texto) + '».'); return; }
+                    lista.innerHTML = poderes.map(function (p) {
+                        return '<button type="button" class="bp-item" data-folio="' + esc(p.folio) + '">' +
+                            '<span class="bp-item__nombre">' + esc(p.patron || 'Sin nombre') + '</span><i class="bi bi-chevron-right" aria-hidden="true"></i>' +
+                            '<span class="bp-item__rep">' + (p.representante ? 'Representante: <b>' + esc(p.representante) + '</b>' : 'Sin representante: comparece el propio patrón') + '</span>' +
+                            '<span class="bp-item__meta">' + chips(p) + '</span></button>';
+                    }).join('') + (poderes.length >= 20 ? '<div class="bp-ayuda text-center mt-1">Se muestran los primeros 20; escribe más para afinar.</div>' : '');
+                })
+                .catch(function (e) { if (e && e.name === 'AbortError') { return; } ultimo = ''; mensaje('No se pudo buscar; intenta de nuevo.'); });
+        }
+
+        campo.addEventListener('input', function () {
+            clearTimeout(espera);
+            espera = setTimeout(buscar, PAUSA);
+        });
+        campo.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); clearTimeout(espera); buscar(); }
+        });
+
+        lista.addEventListener('click', function (e) {
+            var item = e.target.closest('[data-folio]');
+            if (!item) { return; }
+            buscador.hidden = true;
+            detalle.hidden = false;
+            detalleCuerpo.innerHTML = '<div class="pd-vacio"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Cargando…</div>';
+            fetch(URL_PODER_VER.replace('__F__', item.getAttribute('data-folio')), { headers: { 'Accept': 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+                .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (res) { detalleCuerpo.innerHTML = res.ok ? poderHtml(res.j) : '<div class="pd-vacio">' + esc(res.j.message || 'No se pudo consultar el poder.') + '</div>'; })
+                .catch(function () { detalleCuerpo.innerHTML = '<div class="pd-vacio">Sin conexión; intenta de nuevo.</div>'; });
+        });
+        document.getElementById('bpVolver').addEventListener('click', verLista);
+
+        boton.addEventListener('click', function () {
+            if (!window.bootstrap) { return; }
+            detalle.hidden = true;
+            buscador.hidden = false;
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        });
+        modal.addEventListener('shown.bs.modal', function () { campo.focus(); campo.select(); });
+    })();
 
     pintar();
     setInterval(actualizar, 30000);
