@@ -60,5 +60,21 @@ class RouteServiceProvider extends ServiceProvider
                     ->by('sinotifico-login-ip:'.$request->ip()),
             ];
         });
+
+        // Consulta de un poder por folio (/validar_folio_abogado, pública).
+        // El folio es un consecutivo: sin tope se recorren todos y se ven
+        // nombres y representantes. Quien teclea un folio hace pocas consultas
+        // (las vistas esperan 400 ms entre teclas). El personal con sesión se
+        // cuenta por usuario y con más margen.
+        RateLimiter::for('folio-poder', function (Request $request) {
+            if ($request->user()) {
+                return Limit::perMinute(120)->by('folio-poder-usuario:'.$request->user()->id);
+            }
+
+            return [
+                Limit::perMinute(30)->by('folio-poder-min:'.$request->ip()),
+                Limit::perHour(300)->by('folio-poder-hora:'.$request->ip()),
+            ];
+        });
     }
 }

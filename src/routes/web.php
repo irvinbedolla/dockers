@@ -116,7 +116,8 @@ Route::get('/pantalla-{sede}/datos',                [PantallaEsperaController::c
 // Creación de Poderes y Citas por el Público
 Route::get('/poder-crear',                          [PoderController::class, 'registro'])->name('poder-crear');
 Route::get('/poder-guardar',                        [PoderController::class, 'show'])->name('poder');
-Route::post('/poderes/publico',                     [PoderController::class, 'publico'])->name('poderes.publico');
+Route::post('/poderes/publico',                     [PoderController::class, 'publico'])->name('poderes.publico')
+    ->middleware('throttle:10,1');
 // Cita en línea. Las vistas y controladores usan los nombres (citas,
 // citas_exito, turnos_publico), así que cambiar la dirección no toca nada más.
 Route::get('/generar-cita',                         [HomeController::class, 'citas'])->name('citas');
@@ -147,7 +148,8 @@ Route::post('/atencion-tramite-conciliacion',       [App\Http\Controllers\Atenci
 Route::get('/atencion-tramite-conciliacion/gracias', [App\Http\Controllers\AtencionTramiteController::class, 'gracias'])->name('atencion.gracias');
 Route::get('citas/{origen}',                                 [TurnosController::class, 'create_publico'])->name('create_cita');
 Route::post('/citas/store_publico',                 [TurnosController::class, 'store_publico'])->name('turnos.publico');
-Route::get('/validar_folio_abogado/{folio}',        [TurnosController::class, 'validarFolio'])->name('validar_folio_abogado');
+Route::get('/validar_folio_abogado/{folio}',        [TurnosController::class, 'validarFolio'])->name('validar_folio_abogado')
+    ->middleware('throttle:folio-poder'); // RouteServiceProvider
 Route::get('AgendaRatificacion',                    [TurnosController::class, 'create_ratiMultiple'])->name('create_cita-12');
 Route::post('/citas/storeRatificacion',             [TurnosController::class, 'guardarRatificacion'])->name('guardarRatificacion');
 
