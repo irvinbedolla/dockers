@@ -1,3 +1,23 @@
+# Lo que comparten la cola y el scheduler con "app": la misma imagen y el
+# mismo código montado (storage/ y bootstrap/cache incluidos, así ven las
+# mismas cachés y archivos). Corren como www-data, igual que PHP-FPM: como
+# root dejarían archivos (laravel.log, caché) que FPM ya no podría escribir.
+x-laravel-proceso: &laravel-proceso
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: laravel-app
+  user: www-data
+  restart: unless-stopped
+  volumes:
+    - ./src:/var/www
+  networks:
+    - vpc-public-network
+    - vpc-private-network
+  depends_on:
+    - db
+    - s3-storage
+
 services:
   # [Simulación ELB + CloudFront + WAF]
   # Actúa como el balanceador de carga público de la VPC. Recibe el tráfico y lo manda a la app.
@@ -39,6 +59,37 @@ services:
     depends_on:
       - db
       - s3-storage
+
+  # Cola de trabajos en segundo plano (tabla jobs): lo pesado que no debe
+  # hacer esperar a la persona, p. ej. comprimir y sacar la huella de los PDF
+  # de Poderes. --timeout=900 va con retry_after=960 de config/queue.php.
+  # --max-time=3600: se reinicia sola cada hora para no acumular memoria.
+  # Después de cada deploy, deploy.sh le pide reiniciarse (queue:restart)
+  # para que tome el código nuevo. Requiere la migración create_jobs_table.
+  queue:
+    <<: *laravel-proceso
+    container_name: siconcilio-queue
+    command: php artisan queue:work database --queue=poderes,default --tries=3 --timeout=900 --max-time=3600 --sleep=3
+    # Al detenerlo, le da tiempo de terminar el trabajo que esté haciendo.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+
+  # Tareas programadas (app/Console/Kernel.php::schedule): corre schedule:run
+  # cada minuto y carga el código nuevo cada vez, así que no hay que
+  # reiniciarlo en los deploys.
+  scheduler:
+    <<: *laravel-proceso
+    container_name: siconcilio-scheduler
+    command: php artisan schedule:work
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
 
   # [Simulación RDS Aurora MySQL 8.0 Serverless]
   # Removimos los puertos expuestos hacia afuera (ports: "3307:3306") para emular que está oculta 

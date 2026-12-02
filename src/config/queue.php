@@ -34,11 +34,15 @@ return [
             'driver' => 'sync',
         ],
 
+        // La atiende el contenedor siconcilio-queue (docker-compose.yml) con
+        // --timeout=900: comprimir un PDF grande de Poderes tarda hasta 10 min.
+        // retry_after tiene que ser MAYOR que ese timeout; si no, un trabajo
+        // largo se da por perdido y se vuelve a correr mientras sigue en curso.
         'database' => [
             'driver' => 'database',
             'table' => 'jobs',
             'queue' => 'default',
-            'retry_after' => 90,
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 960),
             'after_commit' => false,
         ],
 

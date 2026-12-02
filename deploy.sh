@@ -53,5 +53,21 @@ docker exec "$CONTENEDOR" php artisan optimize:clear
 docker exec "$CONTENEDOR" php artisan optimize
 docker exec "$CONTENEDOR" php artisan permission:cache-reset
 
+# La cola (siconcilio-queue) guarda el código en memoria: se le pide que
+# se reinicie para tomar lo nuevo. Termina el trabajo en curso, sale y Docker
+# la vuelve a levantar. Como www-data, para no dejar archivos de caché de root.
+# El scheduler (siconcilio-scheduler) no lo necesita: carga el código cada minuto.
+echo "==> Reiniciando el worker de la cola"
+docker exec -u www-data "$CONTENEDOR" php artisan queue:restart
+
+# Sólo avisa: levantar contenedores aquí podría arrancar también sus
+# dependencias (db, s3-storage).
+for PROCESO in siconcilio-queue siconcilio-scheduler; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$PROCESO" 2>/dev/null)" != "true" ]; then
+        echo "!!  $PROCESO no está corriendo. Levántelo (sin tocar lo demás) con:"
+        echo "!!    docker compose up -d --no-deps queue scheduler"
+    fi
+done
+
 echo ""
 echo "==> Deploy terminado: $(git log -1 --format='%h %s')"

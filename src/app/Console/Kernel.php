@@ -15,7 +15,9 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        // Lo corre el contenedor siconcilio-scheduler (docker-compose.yml) cada
+        // minuto. Lo que se agregue aquí empieza a correr en producción con el
+        // siguiente deploy, sin más pasos.
     }
 
     /**
