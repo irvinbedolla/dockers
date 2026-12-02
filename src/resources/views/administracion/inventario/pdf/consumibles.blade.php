@@ -1,0 +1,47 @@
+{{-- Inventario de consumibles verificados, para firma. Ver InventarioConsumiblesController::pdf. --}}
+@extends('administracion.inventario.pdf._listado')
+
+@php $niveles = ['ok' => 'SUFICIENTE', 'bajo' => 'POR AGOTARSE', 'agotado' => 'AGOTADO']; @endphp
+
+@section('titulo', 'INVENTARIO DE CONSUMIBLES')
+
+@section('resumen')
+    <strong>TOTAL DE ARTÍCULOS:</strong> {{ $consumibles->count() }} &nbsp;&nbsp;&nbsp;
+    <strong>POR AGOTARSE:</strong> {{ $consumibles->filter(fn ($c) => $c->nivel() === 'bajo')->count() }} &nbsp;&nbsp;
+    <strong>AGOTADOS:</strong> {{ $consumibles->filter(fn ($c) => $c->nivel() === 'agotado')->count() }}
+@endsection
+
+@section('encabezados')
+    <th style="width: 4%;">NUM.</th>
+    <th style="width: 17%;">DESCRIPCIÓN</th>
+    <th style="width: 9%;">MARCA</th>
+    <th style="width: 9%;">MODELO</th>
+    <th style="width: 9%;">EXISTENCIA</th>
+    <th style="width: 8%;">MÍNIMO</th>
+    <th style="width: 9%;">NIVEL DE EXISTENCIA</th>
+    <th style="width: 10%;">UBICACIÓN FÍSICA</th>
+    <th style="width: 14%;">PERSONA A CARGO</th>
+    <th style="width: 11%;">OBSERVACIONES ADICIONALES</th>
+@endsection
+
+@section('renglones')
+    @forelse ($consumibles as $i => $c)
+        <tr>
+            <td>{{ $i + 1 }}</td>
+            <td>{{ $c->descripcion }}</td>
+            <td>{{ $c->marca }}</td>
+            <td>{{ $c->modelo }}</td>
+            <td><strong>{{ $c->cantidad }}</strong> {{ $c->unidad }}</td>
+            <td>{{ $c->minimo !== null ? $c->minimo.' '.$c->unidad : '' }}</td>
+            <td>{{ $niveles[$c->nivel()] }}</td>
+            <td>{{ $c->ubicacion }}</td>
+            <td>
+                {{ $c->responsable_nombre ?: 'SIN RESPONSABLE' }}
+                @if ($c->responsable_puesto)<br><span class="chico">{{ $c->responsable_puesto }}</span>@endif
+            </td>
+            <td class="texto">{{ $c->observaciones }}</td>
+        </tr>
+    @empty
+        <tr><td colspan="10" class="vacio">No hay consumibles verificados.</td></tr>
+    @endforelse
+@endsection

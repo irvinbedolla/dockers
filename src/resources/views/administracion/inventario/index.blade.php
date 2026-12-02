@@ -61,6 +61,10 @@
                    title="Relación en PDF de los dispositivos no localizados, con su explicación">
                     <i class="bi bi-file-earmark-pdf"></i> PDF no localizados
                 </a>
+                <a href="{{ route('inventario.pdf') }}" class="btn btn-light" target="_blank" rel="noopener"
+                   title="Inventario de lo verificado en PDF, con espacio para firmas">
+                    <i class="bi bi-file-earmark-pdf"></i> PDF para firma
+                </a>
                 <a href="{{ route('inventario.exportar') }}" class="btn btn-light" title="El Excel incluye sólo lo que está verificado">
                     <i class="bi bi-file-earmark-excel"></i> Exportar verificados
                 </a>
