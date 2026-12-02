@@ -20,10 +20,10 @@
             <th style="width: 8%;">EXISTENCIA</th>
             <th style="width: 6%;">MÍNIMO</th>
             <th style="width: 8%;">NIVEL DE EXISTENCIA</th>
-            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
+            <th style="width: 8%;">DELEGACIÓN</th>
             <th style="width: 8%;">UBICACIÓN FÍSICA</th>
             <th style="width: 16%;">PERSONA A CARGO</th>
-            <th style="width: 11%;">OBSERVACIONES ADICIONALES</th>
+            <th style="width: 13%;">OBSERVACIONES ADICIONALES</th>
         </tr>
     </thead>
     <tbody>
@@ -36,7 +36,7 @@
                 <td><strong>{{ $c->cantidad }}</strong> {{ $c->unidad }}</td>
                 <td>{{ $c->minimo !== null ? $c->minimo.' '.$c->unidad : '' }}</td>
                 <td>{{ $niveles[$c->nivel()] }}</td>
-                @include('administracion.inventario.pdf._delegacion', ['bien' => $c])
+                <td>{{ mb_strtoupper($c->delegacion ?? '') }}</td>
                 <td>{{ $c->ubicacion }}</td>
                 <td>
                     {{ $c->responsable_nombre ?: 'SIN RESPONSABLE' }}

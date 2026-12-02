@@ -14,10 +14,10 @@
             <th style="width: 6%;">MARCA</th>
             <th style="width: 7%;">MODELO</th>
             <th style="width: 8%;">NO. DE SERIE</th>
-            <th style="width: 10%;">DELEGACIÓN / DEPARTAMENTO</th>
+            <th style="width: 8%;">DELEGACIÓN</th>
             <th style="width: 8%;">ÚLTIMA UBICACIÓN REGISTRADA</th>
             <th style="width: 17%;">RESGUARDANTE</th>
-            <th style="width: 22%;">EXPLICACIÓN</th>
+            <th style="width: 24%;">EXPLICACIÓN</th>
             <th style="width: 10%;">REPORTADO</th>
         </tr>
     </thead>
@@ -29,7 +29,7 @@
                 <td>{{ $d->marca }}</td>
                 <td>{{ $d->modelo }}</td>
                 <td>{{ $d->numero_serie ?: 'SN' }}</td>
-                @include('administracion.inventario.pdf._delegacion', ['bien' => $d])
+                <td>{{ mb_strtoupper($d->delegacion ?? '') }}</td>
                 <td>{{ $d->ubicacion }}</td>
                 <td>
                     {{ $d->resguardante_nombre ?: 'SIN RESGUARDANTE' }}
