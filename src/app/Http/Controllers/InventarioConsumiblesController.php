@@ -7,6 +7,7 @@ use App\Models\InventarioConsumible;
 use App\Models\InventarioConsumibleMovimiento;
 use App\Models\InventarioDispositivo;
 use App\Models\User;
+use App\Support\InventarioPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -284,6 +285,15 @@ class InventarioConsumiblesController extends Controller
 
         return Excel::download(new InventarioConsumiblesExport($consumibles, $movimientos),
             'inventario_consumibles_'.now()->format('Y-m-d_His').'.xlsx');
+    }
+
+    /** Inventario de consumibles para firma: como el Excel, sólo lo verificado. */
+    public function pdf()
+    {
+        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
+
+        return InventarioPdf::listado('administracion.inventario.pdf.consumibles',
+            ['consumibles' => $consumibles], 'inventario_consumibles_'.now()->format('Y-m-d').'.pdf');
     }
 
     private function aMayusculas(Request $request): void
