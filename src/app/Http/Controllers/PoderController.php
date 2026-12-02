@@ -97,12 +97,19 @@ class PoderController extends Controller
 
     /**
      * Cuántas veces se ha usado cada poder: ratificaciones (turnos), solicitudes
-     * (seer_solicitante) y audiencias donde compareció. Un renglón por poder.
+     * (seer_solicitante cuando el poder es del solicitante, seer_citados cuando
+     * representa al patrón citado) y audiencias donde compareció. Un renglón
+     * por poder. Con los índices de 2026_12_02_110000 sale de los índices, sin
+     * leer los renglones.
      */
     private function usosPorPoder()
     {
+        // El citado puede tener un renglón por audiencia: una vez por solicitud.
+        $citados = DB::table('seer_citados')->select('id_abogado', 'id_solicitud')->distinct()->whereNotNull('id_abogado');
+
         $usos = DB::table('turnos')->selectRaw("idAbogado as poder, 'r' as tipo")->whereNotNull('idAbogado')
             ->unionAll(DB::table('seer_solicitante')->selectRaw("poder_id as poder, 's' as tipo")->whereNotNull('poder_id'))
+            ->unionAll(DB::query()->fromSub($citados, 'c')->selectRaw("id_abogado as poder, 's' as tipo"))
             ->unionAll(DB::table('audiencias')->selectRaw("poder_id as poder, 'a' as tipo")->whereNotNull('poder_id'));
 
         return DB::query()->fromSub($usos, 'u')
