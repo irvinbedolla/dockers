@@ -62,7 +62,7 @@
             <table class="firmas">
                 <tr>
                     <td><div class="linea">ELABORÓ<br>{{ mb_strtoupper($elaboro->name ?? '') }}</div></td>
-                    <td><div class="linea">REVISÓ<br>&nbsp;</div></td>
+                    <td><div class="linea">REVISÓ<br>{{ $reviso ?? '' }}&nbsp;</div></td>
                     <td><div class="linea">Vo. Bo.<br>&nbsp;</div></td>
                 </tr>
             </table>

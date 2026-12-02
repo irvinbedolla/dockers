@@ -9,7 +9,10 @@ use App\Exports\InventarioNoLocalizadosSheet;
 use App\Models\InventarioConsumible;
 use App\Models\InventarioDispositivo;
 use App\Support\InventarioPdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -20,6 +23,8 @@ use Maatwebsite\Excel\Facades\Excel;
  *  - dispositivos: inventario de dispositivos, sólo lo verificado y no dado de baja;
  *  - consumibles: existencias verificadas;
  *  - no_localizados: dispositivos no localizados, con su explicación.
+ * Se puede filtrar por delegación y por departamento (éste no se imprime). En
+ * PDF se puede escribir quién revisará el inventario: va en la firma de Revisó.
  */
 class InventarioExportarController extends Controller
 {
@@ -37,23 +42,48 @@ class InventarioExportarController extends Controller
         'no_localizados' => 'no_localizados',
     ];
 
+    /** Lo que sale de cada tabla, antes de filtrar por delegación y departamento. También da los conteos del modal. */
+    public static function consulta(string $tabla): Builder
+    {
+        return match ($tabla) {
+            // El inventario oficial: lo pendiente de revisar no sale.
+            'dispositivos'   => InventarioDispositivo::activos()->where('verificado', true),
+            'consumibles'    => InventarioConsumible::where('verificado', true),
+            'no_localizados' => InventarioDispositivo::activos()->where('no_localizado', true),
+        };
+    }
+
     public function __invoke(Request $request)
     {
+        $request->merge(['reviso' => is_string($request->input('reviso')) ? mb_strtoupper(trim($request->input('reviso'))) : null]);
         $pedido = $request->validate([
-            'formato'  => 'required|in:pdf,excel',
-            'tablas'   => 'required|array|min:1',
-            'tablas.*' => 'in:'.implode(',', array_keys(self::TABLAS)),
+            'formato'      => 'required|in:pdf,excel',
+            'tablas'       => 'required|array|min:1',
+            'tablas.*'     => 'in:'.implode(',', array_keys(self::TABLAS)),
+            'delegacion'   => ['nullable', Rule::in(InventarioDispositivo::DELEGACIONES)],
+            'departamento' => ['nullable', Rule::in(InventarioDispositivo::DEPARTAMENTOS)],
+            'reviso'       => 'nullable|string|max:191',
         ], [
-            'formato.*' => 'Elige si se exporta en PDF o en Excel.',
-            'tablas.*'  => 'Elige al menos una tabla para exportar.',
+            'formato.*'      => 'Elige si se exporta en PDF o en Excel.',
+            'tablas.*'       => 'Elige al menos una tabla para exportar.',
+            'delegacion.*'   => 'Elige una delegación de la lista.',
+            'departamento.*' => 'El departamento debe ser Sistemas o Administrativo.',
+            'reviso.*'       => 'El nombre de quien revisa es demasiado largo.',
         ]);
 
         $tablas = array_values(array_intersect(array_keys(self::TABLAS), $pedido['tablas']));
-        $datos = $this->datos($tablas);
-        $archivo = (count($tablas) === 1 ? self::ARCHIVOS[$tablas[0]] : 'inventario').'_'.now()->format('Y-m-d_His');
+        $delegacion = $pedido['delegacion'] ?? null;
+        $datos = $this->datos($tablas, $delegacion, $pedido['departamento'] ?? null);
+        $archivo = (count($tablas) === 1 ? self::ARCHIVOS[$tablas[0]] : 'inventario')
+            .($delegacion ? '_'.Str::slug($delegacion, '_') : '')
+            .'_'.now()->format('Y-m-d_His');
 
         if ($pedido['formato'] === 'pdf') {
-            return InventarioPdf::listado($tablas, $datos, $archivo.'.pdf');
+            // El departamento filtra pero no se imprime; la delegación sí, en el renglón de la fecha.
+            return InventarioPdf::listado($tablas, $datos + [
+                'delegacion' => $delegacion,
+                'reviso'     => $pedido['reviso'] ?? null,
+            ], $archivo.'.pdf');
         }
 
         $hojas = [];
@@ -74,20 +104,22 @@ class InventarioExportarController extends Controller
         return Excel::download(new InventarioLibro($hojas), $archivo.'.xlsx');
     }
 
-    /** Sólo se consulta lo que se va a exportar. */
-    private function datos(array $tablas): array
+    /** Sólo se consulta lo que se va a exportar; sin delegación o departamento, salen todos. */
+    private function datos(array $tablas, ?string $delegacion, ?string $departamento): array
     {
-        $datos = [];
+        $filtrada = fn (string $tabla) => self::consulta($tabla)
+            ->when($delegacion, fn ($q) => $q->where('delegacion', $delegacion))
+            ->when($departamento, fn ($q) => $q->where('departamento', $departamento));
 
+        $datos = [];
         if (in_array('dispositivos', $tablas, true)) {
-            // El inventario oficial: lo pendiente de revisar no sale.
-            $datos['dispositivos'] = InventarioDispositivo::activos()->where('verificado', true)->orderBy('id')->get();
+            $datos['dispositivos'] = $filtrada('dispositivos')->orderBy('id')->get();
         }
         if (in_array('consumibles', $tablas, true)) {
-            $datos['consumibles'] = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
+            $datos['consumibles'] = $filtrada('consumibles')->orderBy('id')->get();
         }
         if (in_array('no_localizados', $tablas, true)) {
-            $datos['noLocalizados'] = InventarioDispositivo::activos()->where('no_localizado', true)
+            $datos['noLocalizados'] = $filtrada('no_localizados')
                 ->with('reportoNoLocalizado:id,name')
                 ->orderBy('no_localizado_at')->orderBy('id')->get();
         }
