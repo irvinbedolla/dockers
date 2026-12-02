@@ -21,7 +21,9 @@ class InventarioConsumible extends Model
         'unidad'             => 'Unidad',
         'minimo'             => 'Mínimo',
         'ubicacion'          => 'Ubicación física',
-        'responsable_id'     => 'Persona a cargo (usuario)',
+        'delegacion'         => 'Delegación',
+        'departamento'       => 'Departamento',
+        'responsable_id'    => 'Persona a cargo (usuario)',
         'responsable_nombre' => 'Persona a cargo',
         'responsable_puesto' => 'Puesto de la persona a cargo',
         'observaciones'      => 'Observaciones',
@@ -38,7 +40,7 @@ class InventarioConsumible extends Model
     public const UNIDADES = ['PIEZAS', 'CAJAS', 'PAQUETES', 'RESMAS', 'ROLLOS', 'JUEGOS', 'LITROS', 'METROS'];
 
     protected $fillable = [
-        'descripcion', 'marca', 'modelo', 'unidad', 'minimo', 'ubicacion',
+        'descripcion', 'marca', 'modelo', 'unidad', 'minimo', 'ubicacion', 'delegacion', 'departamento',
         'responsable_id', 'responsable_nombre', 'responsable_puesto', 'observaciones',
     ];
 
@@ -81,7 +83,9 @@ class InventarioConsumible extends Model
             'cantidad'           => $this->cantidad,
             'minimo'             => $this->minimo,
             'ubicacion'          => $this->ubicacion,
-            'responsable_id'     => $this->responsable_id,
+            'delegacion'         => $this->delegacion,
+            'departamento'       => $this->departamento,
+            'responsable_id'    => $this->responsable_id,
             'responsable_nombre' => $this->responsable_nombre,
             'responsable_puesto' => $this->responsable_puesto,
             'observaciones'      => $this->observaciones,

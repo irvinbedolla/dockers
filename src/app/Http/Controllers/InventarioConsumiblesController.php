@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\InventarioConsumiblesExport;
 use App\Models\InventarioConsumible;
 use App\Models\InventarioConsumibleMovimiento;
 use App\Models\InventarioDispositivo;
@@ -11,8 +10,8 @@ use App\Support\InventarioPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Administración → Inventario → Consumibles (sólo Super Usuario; lo pide la ruta).
@@ -275,27 +274,6 @@ class InventarioConsumiblesController extends Controller
         }));
     }
 
-    public function exportar()
-    {
-        // Sólo lo verificado (y los movimientos de eso): el Excel es el inventario oficial.
-        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
-        $movimientos = InventarioConsumibleMovimiento::with('consumible:id,descripcion,marca,modelo,unidad')
-            ->whereIn('consumible_id', $consumibles->pluck('id'))
-            ->orderBy('id')->get();
-
-        return Excel::download(new InventarioConsumiblesExport($consumibles, $movimientos),
-            'inventario_consumibles_'.now()->format('Y-m-d_His').'.xlsx');
-    }
-
-    /** Inventario de consumibles para firma: como el Excel, sólo lo verificado. */
-    public function pdf()
-    {
-        $consumibles = InventarioConsumible::where('verificado', true)->orderBy('id')->get();
-
-        return InventarioPdf::listado('administracion.inventario.pdf.consumibles',
-            ['consumibles' => $consumibles], 'inventario_consumibles_'.now()->format('Y-m-d').'.pdf');
-    }
-
     private function aMayusculas(Request $request): void
     {
         $request->merge(collect($request->only(self::MAYUSCULAS))
@@ -314,7 +292,9 @@ class InventarioConsumiblesController extends Controller
             'unidad'             => 'required|string|max:40',
             'minimo'             => 'nullable|integer|min:0|max:1000000',
             'ubicacion'          => 'required|string|max:150',
-            'responsable_id'     => 'nullable|integer|exists:users,id',
+            'delegacion'         => ['required', Rule::in(InventarioDispositivo::DELEGACIONES)],
+            'departamento'       => ['required', Rule::in(InventarioDispositivo::DEPARTAMENTOS)],
+            'responsable_id'    => 'nullable|integer|exists:users,id',
             'responsable_nombre' => 'nullable|string|max:191',
             'responsable_puesto' => 'nullable|string|max:150',
             'observaciones'      => 'nullable|string|max:2000',
@@ -329,6 +309,10 @@ class InventarioConsumiblesController extends Controller
             'minimo.integer'        => 'El mínimo debe ser un número entero.',
             'minimo.min'            => 'El mínimo no puede ser negativo.',
             'ubicacion.required'    => 'Falta la ubicación física.',
+            'delegacion.required'   => 'Elige la delegación.',
+            'delegacion.in'         => 'Elige una delegación de la lista.',
+            'departamento.required' => 'Elige el departamento (Sistemas o Administrativo).',
+            'departamento.in'       => 'El departamento debe ser Sistemas o Administrativo.',
             'responsable_id.exists' => 'El usuario a cargo no existe.',
             'cantidad.required'     => 'Falta la cantidad con la que se da de alta.',
             'cantidad.integer'      => 'La cantidad debe ser un número entero.',

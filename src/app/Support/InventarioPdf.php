@@ -6,14 +6,20 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
  * PDF de listados del inventario (dispositivos, consumibles, no localizados):
- * A4 vertical, encabezado institucional, firmas y "Página X de Y".
- * Las vistas extienden administracion.inventario.pdf._listado.
+ * A4 vertical; cada tabla en su propia hoja, con encabezado institucional y
+ * firmas; "Página X de Y" en todo el documento.
+ * Documento: administracion.inventario.pdf.listado; una vista parcial por tabla.
  */
 class InventarioPdf
 {
-    public static function listado(string $vista, array $datos, string $archivo)
+    /**
+     * @param  string[]  $tablas  dispositivos, consumibles y/o no_localizados, en el orden en que salen
+     * @param  array  $datos  colecciones que usan esas vistas (dispositivos, consumibles, noLocalizados)
+     */
+    public static function listado(array $tablas, array $datos, string $archivo)
     {
-        $pdf = Pdf::loadView($vista, $datos + [
+        $pdf = Pdf::loadView('administracion.inventario.pdf.listado', $datos + [
+            'tablas'  => $tablas,
             'fecha'   => now()->format('d/m/Y'),
             'elaboro' => auth()->user(),
             'logo'    => self::logo(),

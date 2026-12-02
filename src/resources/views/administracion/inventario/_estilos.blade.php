@@ -126,7 +126,8 @@
     .inv-quedan strong { color: var(--tn-tinta); font-size: 15px; }
 
     /* Dispositivos: titular / Vo. Bo., disponible, no localizado y baja */
-    .inv-tabla--dispositivos { min-width: 1080px; }
+    .inv-w-sel { min-width: 145px; }
+    .inv-tabla--dispositivos { min-width: 1380px; }
     .inv-tabla--dispositivos .inv-w-m { min-width: 170px; }
     .inv-tabla--dispositivos td:nth-child(3) { width: 26%; }
     .inv-etiqueta { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }

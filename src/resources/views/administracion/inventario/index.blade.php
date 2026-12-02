@@ -38,6 +38,8 @@
         'bajas'          => 'Dados de baja',
     ];
     $motivosBaja = ['NO PERTENECE AL INVENTARIO (BIEN PERSONAL)', 'REGISTRO DUPLICADO', 'CAPTURADO POR ERROR'];
+    $delegaciones = InventarioDispositivo::DELEGACIONES;
+    $departamentos = InventarioDispositivo::DEPARTAMENTOS;
 @endphp
 
 @section('page_css')
@@ -57,17 +59,10 @@
                 <button type="button" class="btn btn-light js-historial" data-titulo="Historial del inventario">
                     <i class="bi bi-clock-history"></i> Historial
                 </button>
-                <a href="{{ route('inventario.no_localizados') }}" class="btn btn-light" target="_blank" rel="noopener"
-                   title="Relación en PDF de los dispositivos no localizados, con su explicación">
-                    <i class="bi bi-file-earmark-pdf"></i> PDF no localizados
-                </a>
-                <a href="{{ route('inventario.pdf') }}" class="btn btn-light" target="_blank" rel="noopener"
-                   title="Inventario de lo verificado en PDF, con espacio para firmas">
-                    <i class="bi bi-file-earmark-pdf"></i> PDF para firma
-                </a>
-                <a href="{{ route('inventario.exportar') }}" class="btn btn-light" title="El Excel incluye sólo lo que está verificado">
-                    <i class="bi bi-file-earmark-excel"></i> Exportar verificados
-                </a>
+                <button type="button" class="btn btn-light" data-bs-toggle="modal" data-bs-target="#inv-modal-exportar"
+                        title="PDF para firma o Excel, con las tablas que elijas">
+                    <i class="bi bi-download"></i> Exportar datos
+                </button>
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#inv-modal-nuevo">
                     <i class="bi bi-plus-lg"></i> Nuevo dispositivo
                 </button>
@@ -109,6 +104,8 @@
                                 <th>Modelo</th>
                                 <th>No. de serie</th>
                                 <th>Estado de uso</th>
+                                <th>Delegación</th>
+                                <th>Departamento</th>
                                 <th class="text-end">Acciones</th>
                             </tr>
                         </thead>
@@ -147,6 +144,22 @@
                                                   placeholder="¿Por qué está en mal estado?" aria-label="Razón del mal estado"
                                                   @disabled($bloqueado) @if ($d->estado_uso !== 'malo') hidden @endif>{{ $d->razon_malo }}</textarea>
                                     </td>
+                                    <td>
+                                        <select class="form-select inv-in inv-w-sel" data-campo="delegacion" @disabled($bloqueado) aria-label="Delegación">
+                                            <option value="">Elegir…</option>
+                                            @foreach ($delegaciones as $delegacion)
+                                                <option value="{{ $delegacion }}" @selected($d->delegacion === $delegacion)>{{ $delegacion }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select class="form-select inv-in inv-w-sel" data-campo="departamento" @disabled($bloqueado) aria-label="Departamento">
+                                            <option value="">Elegir…</option>
+                                            @foreach ($departamentos as $departamento)
+                                                <option value="{{ $departamento }}" @selected($d->departamento === $departamento)>{{ $departamento }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
                                     <td class="inv-acciones">
                                         <button type="button" class="btn btn-sm btn-outline-secondary js-detalle" title="Ubicación, resguardante, titular, Vo. Bo., características y observaciones">
                                             <i class="bi bi-card-list"></i> Detalles
@@ -169,9 +182,9 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="8" class="inv-vacio">Aún no hay dispositivos. Agrega el primero con «Nuevo dispositivo».</td></tr>
+                                <tr><td colspan="10" class="inv-vacio">Aún no hay dispositivos. Agrega el primero con «Nuevo dispositivo».</td></tr>
                             @endforelse
-                            <tr id="inv-sin-resultados" hidden><td colspan="8" class="inv-vacio">Ningún dispositivo coincide con el filtro.</td></tr>
+                            <tr id="inv-sin-resultados" hidden><td colspan="10"class="inv-vacio">Ningún dispositivo coincide con el filtro.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -237,6 +250,24 @@
                         <div class="col-md-8">
                             <label class="form-label" for="n-ubicacion">Ubicación física *</label>
                             <input type="text" class="form-control" id="n-ubicacion" name="ubicacion" list="inv-ubicaciones" maxlength="150" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="n-delegacion">Delegación *</label>
+                            <select class="form-select" id="n-delegacion" name="delegacion" required>
+                                <option value="">Elegir…</option>
+                                @foreach ($delegaciones as $delegacion)
+                                    <option value="{{ $delegacion }}">{{ $delegacion }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="n-departamento">Departamento *</label>
+                            <select class="form-select" id="n-departamento" name="departamento" required>
+                                <option value="">Elegir…</option>
+                                @foreach ($departamentos as $departamento)
+                                    <option value="{{ $departamento }}">{{ $departamento }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-12 inv-razon" id="n-razon-caja" hidden>
                             <label class="form-label" for="n-razon">¿Por qué está en mal estado? *</label>
@@ -481,6 +512,8 @@
         </div>
     </div>
 
+    @include('administracion.inventario._exportar', ['actual' => 'dispositivos'])
+
     <div class="inv-avisos" id="inv-avisos" aria-live="polite"></div>
 @endsection
 
@@ -490,10 +523,10 @@
         'use strict';
 
         var CAMPOS = ['descripcion', 'marca', 'modelo', 'numero_serie', 'estado_uso', 'razon_malo', 'ubicacion',
-            'resguardante_id', 'resguardante_nombre', 'resguardante_puesto',
+            'delegacion', 'departamento', 'resguardante_id', 'resguardante_nombre', 'resguardante_puesto',
             'titular_nombre', 'titular_puesto', 'vobo_nombre', 'vobo_puesto', 'caracteristicas', 'observaciones'];
         // Los que se ven y se corrigen en la tabla; el resto está en la ventana de Detalles.
-        var CAMPOS_FILA = ['descripcion', 'marca', 'modelo', 'numero_serie', 'estado_uso', 'razon_malo'];
+        var CAMPOS_FILA = ['descripcion', 'marca', 'modelo', 'numero_serie', 'estado_uso', 'razon_malo', 'delegacion', 'departamento'];
         var CAMPOS_DETALLE = CAMPOS.filter(function (c) { return CAMPOS_FILA.indexOf(c) === -1; });
         var URL_HISTORIAL = @json(route('inventario.historial'));
         var PUESTOS = @json((object) $puestos); // NOMBRE → último cargo capturado
@@ -501,10 +534,10 @@
         var tabla = document.getElementById('inv-tabla');
         var filtroActual = 'todos';
 
-        // Nombre → id de los usuarios del datalist.
-        var USUARIOS = {};
+        // Nombre → id y delegación de los usuarios del datalist.
+        var USUARIOS = {}, DELEGACION_USUARIO = {};
         document.querySelectorAll('#inv-usuarios option').forEach(function (o) {
-            if (!(o.value in USUARIOS)) USUARIOS[o.value] = o.dataset.id;
+            if (!(o.value in USUARIOS)) { USUARIOS[o.value] = o.dataset.id; DELEGACION_USUARIO[o.value] = o.textContent.trim(); }
         });
 
         /* ---------- utilidades ---------- */
@@ -590,6 +623,14 @@
         function enlazarResguardante(nombreInput, idInput, puestoInput) {
             idInput.value = USUARIOS[nombreInput.value.trim().toUpperCase()] || '';
             proponerPuesto(nombreInput, puestoInput);
+        }
+
+        /* Propone la delegación del usuario elegido, si aún no se eligió una. */
+        function proponerDelegacion(nombreInput, select) {
+            var delegacion = DELEGACION_USUARIO[nombreInput.value.trim().toUpperCase()];
+            if (delegacion && !select.value && select.querySelector('option[value="' + delegacion + '"]')) {
+                select.value = delegacion;
+            }
         }
 
         function pintarEstado(select) {
@@ -757,7 +798,7 @@
                     var o = orig(tr);
                     ok = FILTROS[filtroActual](o);
                     if (ok && q) {
-                        var hay = [o.id, o.descripcion, o.marca, o.modelo, o.numero_serie, o.ubicacion, o.resguardante_nombre,
+                        var hay = [o.id, o.descripcion, o.marca, o.modelo, o.numero_serie, o.ubicacion, o.delegacion, o.departamento, o.resguardante_nombre,
                             o.resguardante_puesto, o.titular_nombre, o.vobo_nombre, o.caracteristicas, o.observaciones,
                             o.no_localizado_motivo, o.baja_motivo].map(texto).join(' ').toLowerCase();
                         ok = hay.indexOf(q) !== -1;
@@ -1131,6 +1172,7 @@
         });
         form.querySelector('.js-resguardante').addEventListener('input', function () {
             enlazarResguardante(this, form.elements.resguardante_id, form.elements.resguardante_puesto);
+            proponerDelegacion(this, form.elements.delegacion);
         });
         form.querySelectorAll('.js-persona').forEach(function (inp) {
             inp.addEventListener('input', function () { proponerPuesto(inp, form.elements[inp.dataset.puesto]); });

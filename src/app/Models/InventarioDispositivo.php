@@ -15,6 +15,12 @@ class InventarioDispositivo extends Model
 
     public const ESTADOS = ['bueno' => 'Bueno', 'regular' => 'Regular', 'malo' => 'Malo'];
 
+    /** Delegaciones, escritas como en users.delegacion. También las usan los consumibles. */
+    public const DELEGACIONES = ['Morelia', 'Uruapan', 'Zamora', 'Sahuayo', 'Lázaro Cárdenas', 'Zitácuaro'];
+
+    /** Departamento al que pertenece el bien. También lo usan los consumibles. */
+    public const DEPARTAMENTOS = ['Sistemas', 'Administrativo'];
+
     /** Campos que se capturan y se corrigen en la tabla, con su nombre para pantalla, historial y Excel. */
     public const CAMPOS = [
         'descripcion'          => 'Descripción',
@@ -24,7 +30,9 @@ class InventarioDispositivo extends Model
         'estado_uso'           => 'Estado de uso',
         'razon_malo'           => 'Razón del mal estado',
         'ubicacion'            => 'Ubicación física',
-        'resguardante_id'      => 'Resguardante (usuario)',
+        'delegacion'           => 'Delegación',
+        'departamento'         => 'Departamento',
+        'resguardante_id'     => 'Resguardante (usuario)',
         'resguardante_nombre'  => 'Resguardante',
         'resguardante_puesto'  => 'Puesto del resguardante',
         'titular_nombre'       => 'Titular',
@@ -50,7 +58,7 @@ class InventarioDispositivo extends Model
 
     protected $fillable = [
         'descripcion', 'marca', 'modelo', 'numero_serie', 'estado_uso', 'razon_malo', 'ubicacion',
-        'resguardante_id', 'resguardante_nombre', 'resguardante_puesto',
+        'delegacion', 'departamento', 'resguardante_id', 'resguardante_nombre', 'resguardante_puesto',
         'titular_nombre', 'titular_puesto', 'vobo_nombre', 'vobo_puesto',
         'caracteristicas', 'observaciones',
     ];
@@ -119,7 +127,9 @@ class InventarioDispositivo extends Model
             'estado_uso'           => $this->estado_uso,
             'razon_malo'           => $this->razon_malo,
             'ubicacion'            => $this->ubicacion,
-            'resguardante_id'      => $this->resguardante_id,
+            'delegacion'           => $this->delegacion,
+            'departamento'         => $this->departamento,
+            'resguardante_id'     => $this->resguardante_id,
             'resguardante_nombre'  => $this->resguardante_nombre,
             'resguardante_puesto'  => $this->resguardante_puesto,
             'titular_nombre'       => $this->titular_nombre,

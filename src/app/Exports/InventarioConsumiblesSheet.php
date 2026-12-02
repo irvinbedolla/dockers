@@ -16,7 +16,7 @@ class InventarioConsumiblesSheet extends InventarioHojaFormato
 
     public function title(): string
     {
-        return 'Existencias';
+        return 'Consumibles';
     }
 
     protected function subtitulo(): string
@@ -33,6 +33,8 @@ class InventarioConsumiblesSheet extends InventarioHojaFormato
             'MODELO'                    => 14,
             'MÍNIMO'                    => 10,
             'NIVEL DE EXISTENCIA'       => 14,
+            'DELEGACIÓN'                => 16,
+            'DEPARTAMENTO'              => 16,
             'UBICACIÓN FÍSICA'          => 14,
             'NOMBRE PERSONA A CARGO'    => 20,
             'PUESTO PERSONA A CARGO'    => 20,
@@ -49,6 +51,8 @@ class InventarioConsumiblesSheet extends InventarioHojaFormato
             $c->modelo ?? '',
             $c->minimo !== null ? $c->minimo.' '.$c->unidad : '',
             self::NIVELES[$c->nivel()],
+            mb_strtoupper($c->delegacion ?? ''),
+            mb_strtoupper($c->departamento ?? ''),
             $c->ubicacion,
             $c->responsable_nombre ?? '',
             $c->responsable_puesto ?? '',
