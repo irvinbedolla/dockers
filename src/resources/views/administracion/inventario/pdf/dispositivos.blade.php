@@ -5,6 +5,7 @@
 
 <div class="datos">
     <strong>FECHA:</strong> {{ $fecha }} &nbsp;&nbsp;&nbsp;
+    @if (! empty($delegacion))<strong>DELEGACIÓN:</strong> {{ mb_strtoupper($delegacion) }} &nbsp;&nbsp;&nbsp;@endif
     <strong>TOTAL DE BIENES:</strong> {{ $dispositivos->count() }} &nbsp;&nbsp;&nbsp;
     @foreach (InventarioDispositivo::ESTADOS as $clave => $texto)
         <strong>{{ mb_strtoupper($texto) }}:</strong> {{ $dispositivos->where('estado_uso', $clave)->count() }} &nbsp;&nbsp;

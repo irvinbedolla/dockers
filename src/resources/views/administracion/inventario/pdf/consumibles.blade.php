@@ -5,6 +5,7 @@
 
 <div class="datos">
     <strong>FECHA:</strong> {{ $fecha }} &nbsp;&nbsp;&nbsp;
+    @if (! empty($delegacion))<strong>DELEGACIÓN:</strong> {{ mb_strtoupper($delegacion) }} &nbsp;&nbsp;&nbsp;@endif
     <strong>TOTAL DE ARTÍCULOS:</strong> {{ $consumibles->count() }} &nbsp;&nbsp;&nbsp;
     <strong>POR AGOTARSE:</strong> {{ $consumibles->filter(fn ($c) => $c->nivel() === 'bajo')->count() }} &nbsp;&nbsp;
     <strong>AGOTADOS:</strong> {{ $consumibles->filter(fn ($c) => $c->nivel() === 'agotado')->count() }}
