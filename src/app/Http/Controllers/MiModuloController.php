@@ -380,11 +380,8 @@ class MiModuloController extends Controller
     {
         $fisica = $poder->tipo === 'Fisica';
         $anio   = (int) now()->format('Y');
-        $ine    = $fisica
-            ? $poder->nombre_patronal.$poder->primer_apellido_patronal.$poder->segundo_apellido_patronal.'-'.$poder->empresa.'_IDENTIFICACION.pdf'
-            : $poder->nombres_patronal.'_IDENTIFICACION.pdf';
 
-        return DB::transaction(function () use ($cita, $poder, $cambios, $fisica, $anio, $ine) {
+        return DB::transaction(function () use ($cita, $poder, $cambios, $fisica, $anio) {
             $ultimo = \App\Models\Turnos::where('delegacion', $cita->delegacion)->where('año', $anio)
                 ->lockForUpdate()->max('consecutivo');
 
@@ -398,9 +395,12 @@ class MiModuloController extends Controller
                 'telefono'                => $fisica ? $poder->telefono_patronal : $poder->numero_representante,
                 'curp_solicitante'        => $fisica ? $poder->curp_patronal : $poder->curp_representante,
                 'idAbogado'               => $poder->idAbogado,
-                'id_historial'            => \App\Models\HistorialAbogado::where('id_abogado', $poder->idAbogado)->latest()->value('id'),
-                'ine'                     => $ine,
-                'representacion'          => '',
+                'id_historial'            => \App\Models\HistorialAbogado::ultimoId($poder->idAbogado),
+                // Los documentos del poder, con el nombre con el que están en
+                // documentos_abogados/{folio}/. Antes el nombre se armaba con
+                // columnas que el poder no tiene y el enlace daba 404.
+                'ine'                     => $poder->ineDocumento,
+                'representacion'          => $poder->representacionDocumento ?? '',
                 'documentoidentificacion' => 'Sin documento',
                 'auxiliar'                => $cita->auxiliar ?? 0,
                 'lugar_auxiliar'          => $cita->lugar_auxiliar ?: 'Recepción',

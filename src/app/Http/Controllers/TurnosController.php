@@ -700,7 +700,7 @@ class TurnosController extends Controller
                 'delegacion'        => $data["sede"],
                 'estatus'           => 'Confirmado',
                 'exepcion'          => 'No',
-                'ine'               => $representante["ineDocumento	"],
+                'ine'               => $representante["ineDocumento"],
                 'representacion'    => $representante["representacionDocumento"],
                 'email'             => $email,
                 'telefono'          => $telefono,
@@ -877,15 +877,14 @@ class TurnosController extends Controller
         
         $turno = Turnos::create($data_insertar);
         $id_turno = $turno->id;
-        //Documentos si cargaron el folio
+        //Documentos si cargaron el folio: los del poder, con el nombre con el que
+        //se guardaron en documentos_abogados/{folio}/ (verPDF los busca ahí).
+        //Antes se armaba el nombre con columnas que el poder no tiene
+        //(nombre_patronal, empresa) y el enlace a la INE daba 404.
+        $representacion_turno = '';
         if(isset($data["folio"])){
-            $representante  = Poder::find($data["folio"]);
-            if($representante["tipo"] == "Fisica"){
-                $nombre_ine             = $representante["nombre_patronal"]."".$representante["primer_apellido_patronal"]."".$representante["segundo_apellido_patronal"]."-".$representante["empresa"]."_IDENTIFICACION.pdf";
-            }
-            else{
-               $nombre_ine             = $representante["nombres_patronal"]."_IDENTIFICACION.pdf";
-            }
+            $nombre_ine           = $representante->ineDocumento;
+            $representacion_turno = $representante->representacionDocumento ?? '';
         }
         else{
             //Se carga el INE del abogado
@@ -914,7 +913,7 @@ class TurnosController extends Controller
 
         $turno->update([
             'ine'                     => $nombre_ine,
-            'representacion'          => '',
+            'representacion'          => $representacion_turno,
             'documentoidentificacion' => $trabajador_identificacion,
         ]);
 
@@ -2994,16 +2993,44 @@ class TurnosController extends Controller
         $data = $request->all();
         $id_solicitud = $data["solicitud"];
 
-        $abogado = Poder::find($data["abogado"]);
-        Turnos::find($data["solicitud"])
-        ->update([
-            'primero_empresa'   => $abogado["primer_apellido_patronal"],
-            'segundo_empresa'   => $abogado["segundo_apellido_patronal"],
-            'nombre_empresa'    => $abogado["nombres_patronal"],
-            'idAbogado'         => $data["abogado"],
-        ]);
+        $turno   = Turnos::find($id_solicitud);
+        $abogado = Poder::find($data["abogado"] ?? null);
+        if (!$turno || !$abogado) {
+            return redirect()->route('vista_previa_ratificacion', compact('id_solicitud'))
+                ->withErrors('El folio interno de registro no existe. Por favor, verifica el número.');
+        }
+
+        // Lo mismo que al cambiar el folio desde la edición (con su registro en
+        // el historial de la ratificación). Antes sólo cambiaba el folio y el
+        // nombre: id_historial, la INE, la representación y el contacto se
+        // quedaban los del poder anterior.
+        HistorialRatificacionRecorder::actualizar($turno, [
+            'idAbogado'    => $abogado->idAbogado,
+            'id_historial' => HistorialAbogado::ultimoId($abogado->idAbogado),
+        ] + $this->datosDelPoder($abogado), 'Cambio de representante legal en la vista previa');
 
         return redirect()->route('vista_previa_ratificacion',compact('id_solicitud'));
+    }
+
+    /**
+     * Lo que la ratificación copia del poder al asignárselo, igual que al darla
+     * de alta (store_publico): nombre de la empresa, documentos y contacto.
+     */
+    private function datosDelPoder(Poder $poder): array
+    {
+        $fisica = $poder->tipo == "Fisica";
+
+        return [
+            'empresa'          => $poder->nombres_patronal,
+            'primero_empresa'  => $poder->primer_apellido_patronal,
+            'segundo_empresa'  => $poder->segundo_apellido_patronal,
+            'nombre_empresa'   => $poder->nombres_patronal,
+            'ine'              => $poder->ineDocumento,
+            'representacion'   => $poder->representacionDocumento,
+            'email'            => $fisica ? $poder->email_patronal    : $poder->correo_representante,
+            'telefono'         => $fisica ? $poder->telefono_patronal : $poder->numero_representante,
+            'curp_solicitante' => $fisica ? $poder->curp_patronal     : $poder->curp_representante,
+        ];
     }
 
     public function concepto_eliminar_pago_ratificacion($id_solicitud){
@@ -3459,18 +3486,7 @@ class TurnosController extends Controller
                 return back()->withInput()->withErrors('El folio interno de registro no existe. Por favor, verifica el número.');
             }
 
-            $fisica = $representante["tipo"] == "Fisica";
-            $updateData += [
-                'empresa'          => $representante["nombres_patronal"],
-                'primero_empresa'  => $representante["primer_apellido_patronal"],
-                'segundo_empresa'  => $representante["segundo_apellido_patronal"],
-                'nombre_empresa'   => $representante["nombres_patronal"],
-                'ine'              => $representante["ineDocumento"],
-                'representacion'   => $representante["representacionDocumento"],
-                'email'            => $fisica ? $representante["email_patronal"]    : $representante["correo_representante"],
-                'telefono'         => $fisica ? $representante["telefono_patronal"] : $representante["numero_representante"],
-                'curp_solicitante' => $fisica ? $representante["curp_patronal"]     : $representante["curp_representante"],
-            ];
+            $updateData += $this->datosDelPoder($representante);
         }
 
         if ($request->hasFile('documentoidentificacion')) {
@@ -3593,7 +3609,7 @@ class TurnosController extends Controller
             'delegacion'        => $data["sede"],
             'estatus'           => 'Confirmado',
             'exepcion'          => 'No',
-            'ine'               => $representante["ineDocumento	"],
+            'ine'               => $representante["ineDocumento"],
             'representacion'    => $representante["representacionDocumento"],
             'email'             => $email,
             'telefono'          => $telefono,

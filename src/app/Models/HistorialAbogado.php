@@ -83,6 +83,23 @@ class HistorialAbogado extends Model
         });
     }
 
+    /**
+     * La foto vigente de un folio: la que va en id_historial del trámite al
+     * asignarle ese poder. Por id y no por created_at (latest()), que empata
+     * cuando dos fotos caen en el mismo segundo. Sale del índice
+     * (id_abogado, id) sin leer la tabla.
+     */
+    public static function ultimoId($idAbogado): ?int
+    {
+        if (! $idAbogado) {
+            return null;
+        }
+
+        $id = static::query()->where('id_abogado', $idAbogado)->max('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
     public function abogado()
     {
         return $this->belongsTo(Poder::class, 'id_abogado');

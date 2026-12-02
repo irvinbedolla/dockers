@@ -13654,9 +13654,13 @@ class SeerController extends Controller
         $data = $request->all();
         $id_solicitud = $data["solicitud"];
 
+        // Con la foto vigente del poder nuevo: antes id_historial se quedaba
+        // con la del poder anterior y RevisionAudiencia, el acta y el convenio
+        // tomaban los datos y documentos de ese otro poder.
         SeerCitados::find($data["citado"])
         ->update([
-            'id_abogado'  => $data["abogado"],
+            'id_abogado'   => $data["abogado"],
+            'id_historial' => HistorialAbogado::ultimoId($data["abogado"]),
         ]);
 
         return redirect()->route('vista_previa',compact('id_solicitud'));
