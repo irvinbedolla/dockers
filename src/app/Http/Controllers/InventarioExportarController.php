@@ -25,6 +25,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *  - no_localizados: dispositivos no localizados, con su explicación.
  * Se puede filtrar por delegación y por departamento (éste no se imprime). En
  * PDF se puede escribir quién revisará el inventario: va en la firma de Revisó.
+ * Con "sermich", de los dispositivos sólo salen los encontrados en la documentación del SERMICH.
  */
 class InventarioExportarController extends Controller
 {
@@ -63,6 +64,7 @@ class InventarioExportarController extends Controller
             'delegacion'   => ['nullable', Rule::in(InventarioDispositivo::DELEGACIONES)],
             'departamento' => ['nullable', Rule::in(InventarioDispositivo::DEPARTAMENTOS)],
             'reviso'       => 'nullable|string|max:191',
+            'sermich'      => 'nullable|boolean',
         ], [
             'formato.*'      => 'Elige si se exporta en PDF o en Excel.',
             'tablas.*'       => 'Elige al menos una tabla para exportar.',
@@ -73,7 +75,7 @@ class InventarioExportarController extends Controller
 
         $tablas = array_values(array_intersect(array_keys(self::TABLAS), $pedido['tablas']));
         $delegacion = $pedido['delegacion'] ?? null;
-        $datos = $this->datos($tablas, $delegacion, $pedido['departamento'] ?? null);
+        $datos = $this->datos($tablas, $delegacion, $pedido['departamento'] ?? null, $request->boolean('sermich'));
         $archivo = (count($tablas) === 1 ? self::ARCHIVOS[$tablas[0]] : 'inventario')
             .($delegacion ? '_'.Str::slug($delegacion, '_') : '')
             .'_'.now()->format('Y-m-d_His');
@@ -104,12 +106,17 @@ class InventarioExportarController extends Controller
         return Excel::download(new InventarioLibro($hojas), $archivo.'.xlsx');
     }
 
-    /** Sólo se consulta lo que se va a exportar; sin delegación o departamento, salen todos. */
-    private function datos(array $tablas, ?string $delegacion, ?string $departamento): array
+    /**
+     * Sólo se consulta lo que se va a exportar; sin delegación o departamento, salen todos.
+     * $soloSermich: de los dispositivos (y no localizados), sólo los encontrados en la
+     * documentación del SERMICH; los consumibles no llevan esa marca.
+     */
+    private function datos(array $tablas, ?string $delegacion, ?string $departamento, bool $soloSermich = false): array
     {
         $filtrada = fn (string $tabla) => self::consulta($tabla)
             ->when($delegacion, fn ($q) => $q->where('delegacion', $delegacion))
-            ->when($departamento, fn ($q) => $q->where('departamento', $departamento));
+            ->when($departamento, fn ($q) => $q->where('departamento', $departamento))
+            ->when($soloSermich && $tabla !== 'consumibles', fn ($q) => $q->where('sermich', true));
 
         $datos = [];
         if (in_array('dispositivos', $tablas, true)) {
