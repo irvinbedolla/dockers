@@ -1,7 +1,8 @@
 {{--
     Modal "Exportar datos" de Inventario (Dispositivos y Consumibles): se elige
     PDF para firma o Excel, qué tablas salen y, opcionalmente, una delegación y
-    un departamento (el departamento filtra pero no se imprime). En PDF se puede
+    un departamento (el departamento filtra pero no se imprime), y si sólo van los
+    dispositivos encontrados en la documentación del SERMICH. En PDF se puede
     escribir quién revisará el inventario (firma de Revisó). Todo va en un solo archivo.
     $actual: la tabla que viene marcada (la de la pestaña donde se está).
     El botón que lo abre: data-bs-target="#inv-modal-exportar".
@@ -17,14 +18,16 @@
         'consumibles'    => ['icono' => 'bi-box-seam', 'nota' => 'verificados'],
         'no_localizados' => ['icono' => 'bi-geo-alt', 'nota' => 'con su explicación'],
     ];
-    // Conteos por delegación y departamento: el modal los suma según el filtro elegido.
+    // Conteos por delegación, departamento y marca del SERMICH: el modal los suma según el filtro elegido.
+    // Los consumibles no llevan la marca del SERMICH (null): ese filtro no los toca.
     $cuentasExportar = [];
     foreach (array_keys(InventarioExportarController::TABLAS) as $clave) {
+        $conSermich = $clave !== 'consumibles';
         $cuentasExportar[$clave] = InventarioExportarController::consulta($clave)
-            ->selectRaw('delegacion, departamento, COUNT(*) AS n')
-            ->groupBy('delegacion', 'departamento')
+            ->selectRaw('delegacion, departamento, '.($conSermich ? 'sermich' : 'NULL AS sermich').', COUNT(*) AS n')
+            ->groupBy(array_merge(['delegacion', 'departamento'], $conSermich ? ['sermich'] : []))
             ->get()
-            ->map(fn ($r) => [$r->delegacion, $r->departamento, (int) $r->n])
+            ->map(fn ($r) => [$r->delegacion, $r->departamento, $r->sermich === null ? null : (bool) $r->sermich, (int) $r->n])
             ->all();
     }
 @endphp
@@ -74,6 +77,14 @@
                     </div>
                 </div>
 
+                <div class="form-check mb-3">
+                    <input class="form-check-input js-exportar-filtro" type="checkbox" id="inv-exportar-sermich" name="sermich" value="1">
+                    <label class="form-check-label" for="inv-exportar-sermich">
+                        Sólo los encontrados en la documentación del SERMICH
+                        <span class="d-block small text-muted">Aplica a dispositivos y no localizados; los consumibles no llevan esta marca.</span>
+                    </label>
+                </div>
+
                 <p class="form-label fw-semibold mb-2">¿Qué tablas incluir?</p>
                 <div class="list-group mb-3">
                     @foreach (InventarioExportarController::TABLAS as $clave => $texto)
@@ -82,7 +93,7 @@
                             <i class="bi {{ $exportables[$clave]['icono'] }}"></i>
                             <span class="me-auto">{{ $texto }} <small class="text-muted">({{ $exportables[$clave]['nota'] }})</small></span>
                             <span class="badge rounded-pill text-bg-light border js-exportar-cuenta" data-tabla="{{ $clave }}">
-                                {{ collect($cuentasExportar[$clave])->sum(2) }}
+                                {{ collect($cuentasExportar[$clave])->sum(3) }}
                             </span>
                         </label>
                     @endforeach
@@ -112,7 +123,7 @@
 
 <script>
 (function () {
-    var CUENTAS = @json($cuentasExportar); // tabla → [[delegación, departamento, n], …]
+    var CUENTAS = @json($cuentasExportar); // tabla → [[delegación, departamento, sermich (null en consumibles), n], …]
     var form = document.getElementById('inv-exportar-form');
     var tablas = form.querySelectorAll('.js-exportar-tabla');
     var error = document.getElementById('inv-exportar-error');
@@ -126,12 +137,14 @@
         return form.querySelector('input[name="formato"]:checked').value === 'pdf';
     }
 
-    /* Cuántos registros saldrían de cada tabla con la delegación y el departamento elegidos. */
+    /* Cuántos registros saldrían de cada tabla con la delegación, el departamento y la marca del SERMICH elegidos. */
     function contar() {
         var del = form.elements.delegacion.value, dep = form.elements.departamento.value;
+        var soloSermich = form.elements.sermich.checked;
         form.querySelectorAll('.js-exportar-cuenta').forEach(function (b) {
             b.textContent = (CUENTAS[b.dataset.tabla] || []).reduce(function (suma, r) {
-                return suma + ((!del || r[0] === del) && (!dep || r[1] === dep) ? r[2] : 0);
+                var pasa = (!del || r[0] === del) && (!dep || r[1] === dep) && (!soloSermich || r[2] === null || r[2]);
+                return suma + (pasa ? r[3] : 0);
             }, 0);
         });
     }

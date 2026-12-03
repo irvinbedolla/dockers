@@ -197,6 +197,31 @@ class InventarioController extends Controller
         return $this->respuesta($dispositivo, $disponible ? 'Marcado como disponible.' : 'Marcado como no disponible.');
     }
 
+    /**
+     * Se encontró (o no) en la documentación del SERMICH. Como la disponibilidad,
+     * se puede cambiar aunque esté verificado: no altera los datos del equipo.
+     */
+    public function sermich(Request $request, int $id): JsonResponse
+    {
+        $request->validate(['sermich' => 'required|boolean']);
+        $dispositivo = InventarioDispositivo::findOrFail($id);
+        if ($respuesta = $this->siDeBaja($dispositivo)) {
+            return $respuesta;
+        }
+        $sermich = $request->boolean('sermich');
+
+        if ($dispositivo->sermich !== $sermich) {
+            DB::transaction(function () use ($dispositivo, $sermich) {
+                $dispositivo->sermich = $sermich;
+                $dispositivo->save();
+                $this->registrar('sermich', $dispositivo, ['sermich' => (int) ! $sermich], ['sermich' => (int) $sermich],
+                    $sermich ? 'Se encontró en la documentación del SERMICH' : 'Se quitó la marca de documentación del SERMICH');
+            });
+        }
+
+        return $this->respuesta($dispositivo, $sermich ? 'Marcado: está en la documentación del SERMICH.' : 'Se quitó la marca del SERMICH.');
+    }
+
     /** No localizado (con su explicación) o, de regreso, localizado. Marcarlo le quita el check. */
     public function localizacion(Request $request, int $id): JsonResponse
     {
@@ -290,7 +315,7 @@ class InventarioController extends Controller
             ->get();
 
         // Se leen mejor en el texto del movimiento (o con el nombre del resguardante).
-        $ocultos = ['resguardante_id', 'verificado', 'revisar', 'revisar_nota', 'disponible',
+        $ocultos = ['resguardante_id', 'verificado', 'revisar', 'revisar_nota', 'disponible', 'sermich',
             'no_localizado', 'no_localizado_motivo', 'baja_motivo'];
 
         return response()->json($movimientos->map(function (InventarioHistorial $m) use ($ocultos) {

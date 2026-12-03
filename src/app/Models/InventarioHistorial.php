@@ -15,6 +15,7 @@ class InventarioHistorial extends Model
         'verificacion' => 'Verificación',
         'revision'     => 'Revisión',
         'disponible'   => 'Disponibilidad',
+        'sermich'      => 'Documentación SERMICH',
         'localizacion' => 'Localización',
         'baja'         => 'Baja',
     ];
