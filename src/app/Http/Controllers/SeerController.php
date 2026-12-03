@@ -408,6 +408,22 @@ class SeerController extends Controller
     }
 
     /**
+     * Al concluir una solicitud sin citados no se crea: se regresa a la
+     * pantalla de citados del mismo borrador (no se pierde lo capturado)
+     * con el aviso de que falta agregar al menos uno.
+     */
+    private function regresarACapturaDeCitados(string $ruta, ?string $draftId)
+    {
+        $parametros = ['id' => 'session'];
+        if ($draftId) {
+            $parametros['draft_id'] = $draftId;
+        }
+
+        return redirect()->route($ruta, $parametros)
+            ->withErrors(['citados' => 'Debe agregar al menos un citado para concluir la solicitud.']);
+    }
+
+    /**
      * Mueve un archivo desde tmp a documentosSolicitud/{newId}/ y devuelve el nombre final (no incluye carpeta).
      */
     private function moverDocumentoSolicitudTmpAFinal(int $newId, ?string $tmpFileName, ?string $draftId = null): ?string
@@ -4342,6 +4358,11 @@ class SeerController extends Controller
                  return redirect()->route('solicitudEnLineaCentro')->with('error', 'Sesión expirada o datos incompletos.');
              }
 
+             // Sin citados no se crea la solicitud.
+             if (empty($citados_data)) {
+                 return redirect()->back()->withErrors(['citados' => 'Debe agregar al menos un citado para concluir la solicitud.']);
+             }
+
              DB::beginTransaction();
              try {
                  // 1. Crear SeerPerGeneral
@@ -4662,6 +4683,11 @@ class SeerController extends Controller
                     // no-op
                 }
                 return redirect()->route('solicitudEnLinea')->with('error', 'Sesión expirada o datos incompletos.');
+            }
+
+            // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+            if (empty($citadosData)) {
+                return $this->regresarACapturaDeCitados('agregar_citado', $draftId);
             }
 
             //Si ya existen 5 solicitudes en seer_general para la delegación en la fecha de hoy no se guarda.
@@ -5231,8 +5257,10 @@ class SeerController extends Controller
                 $audienciaId = Audiencias::where('id_solicitud', $id_solicitud)->latest('id')->value('id');
             }
 
-            $citadosDelete = session('citados_edicion_delete', []);
+            // Citados marcados con "Eliminar": quedan en el historial con su motivo antes de borrarse.
+            $citadosDelete = \App\Support\CitadosBorrados::marcadosDe((int) $id_solicitud);
             if (!empty($citadosDelete)) {
+                \App\Support\CitadosBorrados::registrar((int) $id_solicitud, $citadosDelete, 'Revisar audiencia');
                 SeerCitados::where('id_solicitud', $id_solicitud)->whereIn('id', $citadosDelete)->delete();
             }
 
@@ -5300,6 +5328,13 @@ class SeerController extends Controller
                 $citado->save();
             }
 
+            // Una solicitud nunca se queda sin citados.
+            if (!SeerCitados::where('id_solicitud', $id_solicitud)->exists()) {
+                DB::rollBack();
+                session()->flash('preserve_edit_session', true);
+                return back()->withErrors(['citados' => \App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS]);
+            }
+
             // 6. Archivos adjuntos
             // La identificación que se reemplaza en Documentos es la del primer solicitante.
             $principal = $solicitantesForm[0] ?? [];
@@ -5312,7 +5347,7 @@ class SeerController extends Controller
             }
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
 
             // 7. Redirecciones
             if ($request->input('toquen') === 'iniciar_audiencia') {
@@ -5338,6 +5373,29 @@ class SeerController extends Controller
     }
 
     public function solicitante_edicion(Request $request){
+        // Los citados se borran y se vuelven a guardar con lo que trae el formulario:
+        // sin ninguno, la solicitud se quedaría sin citados.
+        if (count((array) $request->input('colonia_citado', [])) < 1) {
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(['citados' => \App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS]);
+        }
+
+        // Todo o nada: antes, un error a la mitad dejaba la solicitud con los citados ya borrados.
+        DB::beginTransaction();
+        try {
+            $respuesta = $this->guardarSolicitanteEdicion($request);
+            DB::commit();
+            \App\Support\CitadosBorrados::limpiarSesion();
+            return $respuesta;
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(['error' => 'Error al guardar la información: ' . $e->getMessage()]);
+        }
+    }
+
+    private function guardarSolicitanteEdicion(Request $request){
         $data = $request->all();
 
         //Se va asignar el conciliador y la sala
@@ -5430,6 +5488,7 @@ class SeerController extends Controller
         }
 
         //Citados
+        \App\Support\CitadosBorrados::registrar((int) $data["id"], \App\Support\CitadosBorrados::marcadosDe((int) $data["id"]), 'Corrección de solicitud');
         SeerCitados::where('id_solicitud',$data["id"])->delete();
         $cont = count($data["colonia_citado"]);
         for($i = 0; $i < $cont; $i++) {
@@ -5547,6 +5606,13 @@ class SeerController extends Controller
         $id_solicitud = $request->input('id');
         if (Audiencias::where('id_solicitud', $id_solicitud)->exists()) {
             return back()->withErrors('Esta solicitud ya ha sido confirmada o se está procesando actualmente.');
+        }
+
+        // Los citados se borran y se vuelven a guardar con lo que trae el formulario:
+        // sin ninguno, la solicitud quedaría confirmada sin citados.
+        if (count((array) $request->input('colonia_citado', [])) < 1) {
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(\App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS . ' Agregue un citado antes de confirmar.');
         }
 
         $id_user = auth()->id();
@@ -5746,6 +5812,8 @@ class SeerController extends Controller
             $delegacion->update($estatusGeneral);
 
             // 9. Procesamiento y Limpieza de Citados con Bulk Insert optimizado
+            // Los marcados con "Eliminar" no vuelven en el formulario: quedan en el historial.
+            \App\Support\CitadosBorrados::registrar((int) $id_solicitud, \App\Support\CitadosBorrados::marcadosDe((int) $id_solicitud), 'Confirmar solicitud');
             SeerCitados::where('id_solicitud', $id_solicitud)->delete();
             
             $citadosInsert = [];
@@ -5862,7 +5930,7 @@ class SeerController extends Controller
             //Mail::to($userMailData['email'])->send(new MailAceptacion($pdfContent, $userMailData));
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
             
             return redirect()->route('solicitudes_pendientes');
 
@@ -5924,7 +5992,8 @@ class SeerController extends Controller
     }
 
     public function cancelar_edicion(Request $request){
-        session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+        \App\Support\CitadosBorrados::limpiarSesion();
+        session()->forget('motivos_edicion_delete');
         
         if ($request->has('id')) {
             $id = $request->input('id');
@@ -6103,22 +6172,18 @@ class SeerController extends Controller
     }
 
     public function borrar_citado_edicion(Request $request){
-        $data = $request->all();
-        $id = $data["borrar"];
-
-        if (strpos($id, 'new_') === 0) {
-             $citadosNew = session('citados_edicion_new', []);
-             $citadosNew = array_filter($citadosNew, function($c) use ($id) {
-                 return $c['id'] !== $id;
-             });
-             session(['citados_edicion_new' => $citadosNew]);
-        } else {
-             // SeerCitados::find($data["borrar"])->delete();
-             $deleted = session('citados_edicion_delete', []);
-             $deleted[] = $id;
-             session(['citados_edicion_delete' => $deleted]);
-        }
+        // No borra todavía: lo marca en la sesión y se borra al guardar la pantalla.
+        // No deja quitar el último citado y pide el motivo para el historial (App\Support\CitadosBorrados).
+        $error = \App\Support\CitadosBorrados::marcar(
+            (int) $request->input('id'),
+            (string) $request->input('borrar'),
+            $request->input('motivo')
+        );
         session()->flash('preserve_edit_session', true);
+
+        if ($error) {
+            return back()->withErrors(['citados' => $error]);
+        }
 
         return back()->with('success', 'Citado borrado correctamente. Guarde los cambios para confirmar.');
     }
@@ -10170,7 +10235,8 @@ class SeerController extends Controller
 
     public function solicitud_audiencia_revisar($id, Request $request) {
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $user = auth()->user(); // Ya trae el objeto, no necesitas buscarlo por ID de nuevo
@@ -10923,7 +10989,8 @@ class SeerController extends Controller
 
     public function solicitudes_pendientes_editar($id){
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $id_user = auth()->user()->id;
@@ -11733,7 +11800,8 @@ class SeerController extends Controller
     //Consultar solicitud por parte del solicitante
     public function solicitud_consultarSolicitante($id){
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $id_user = auth()->user()->id;
@@ -11951,7 +12019,7 @@ class SeerController extends Controller
         SeerPerGeneral::find($data["id"])->update(['estatus' => "Pendiente" ]);
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
             return redirect()->route('mis_solicitudes'); 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -12362,8 +12430,13 @@ class SeerController extends Controller
         $id = auth()->user()->id;
         $user = User::find($id);
 
-        $audienciaId = $data['audiencia_id']; 
+        $audienciaId = $data['audiencia_id'];
         $solicitud = SeerPerGeneral::find($audienciaId);
+
+        // Sin citados no se suben documentos (el botón también se bloquea en la lista).
+        if (!SeerCitados::where('id_solicitud', $audienciaId)->exists()) {
+            return back()->withErrors(['documentoExpediente' => 'La solicitud no tiene citados: agregue al menos uno antes de subir documentos.']);
+        }
 
         if ($request->hasFile('documentoExpediente')) {
             $file = $request->file('documentoExpediente');
@@ -16063,8 +16136,17 @@ class SeerController extends Controller
             ->get()
             ->groupBy('id_solicitud');
 
+        // Solicitudes con al menos un citado (de cualquier tipo): sin citados se bloquean
+        // "Subir Documento" y "Documentos" en la lista.
+        $conCitados = DB::table('seer_citados')
+            ->whereIn('id_solicitud', $idsSolicitudes)
+            ->distinct()
+            ->pluck('id_solicitud')
+            ->flip();
+
         // 6. Transformación limpia usando through() (Preserva la estructura de paginación)
-        $solicitudes->through(function ($solicitud) use ($citadosSolicitud) { 
+        $solicitudes->through(function ($solicitud) use ($citadosSolicitud, $conCitados) {
+            $solicitud->tiene_citados = isset($conCitados[$solicitud->id]);
             // Nombre del solicitante
             $solicitud->nombre = $solicitud->solicitante->nombre ?? 'Sin solicitante';
             $solicitud->telefono = $solicitud->solicitante->telefono1 ?? 'Sin número';
@@ -17224,6 +17306,11 @@ class SeerController extends Controller
                 }
                 if (!$solicitudData || !$solicitanteData) {
                     return redirect()->back()->with('error', 'No hay datos de solicitud en la sesión.');
+                }
+                // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+                if (empty($citadosData)) {
+                    DB::rollBack();
+                    return $this->regresarACapturaDeCitados('agrega_citadoAux', $draftId);
                 }
                 //para obtener los valores de solicittanteData se debe usar $solicitanteData['campo']
 
@@ -21444,6 +21531,11 @@ class SeerController extends Controller
 
             if (!$solicitudData) {
                 return redirect()->back()->withErrors(['msg' => 'No se encontraron datos activos de la solicitud en la sesión.']);
+            }
+
+            // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+            if (empty($citadosData)) {
+                return $this->regresarACapturaDeCitados('agregar_citado', $draftId);
             }
 
             DB::beginTransaction();

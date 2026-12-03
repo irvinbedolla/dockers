@@ -6,6 +6,7 @@ use App\Models\InventarioConsumible;
 use App\Models\InventarioConsumibleMovimiento;
 use App\Models\InventarioDispositivo;
 use App\Models\User;
+use App\Support\InventarioPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
