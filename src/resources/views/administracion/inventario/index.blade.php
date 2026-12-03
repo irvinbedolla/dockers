@@ -24,6 +24,8 @@
         'revisar'        => $activos->where('revisar', true)->count(),
         'malos'          => $activos->where('estado_uso', 'malo')->count(),
         'disponibles'    => $activos->where('disponible', true)->count(),
+        'sermich'        => $activos->where('sermich', true)->count(),
+        'sin_sermich'    => $activos->where('sermich', false)->count(),
         'no_localizados' => $activos->where('no_localizado', true)->count(),
         'bajas'          => $dispositivos->whereNotNull('baja_at')->count(),
     ];
@@ -34,6 +36,8 @@
         'revisar'        => 'Para revisión',
         'malos'          => 'En mal estado',
         'disponibles'    => 'Disponibles',
+        'sermich'        => 'En SERMICH',
+        'sin_sermich'    => 'Sin SERMICH',
         'no_localizados' => 'No localizados',
         'bajas'          => 'Dados de baja',
     ];
@@ -99,6 +103,7 @@
                             <tr>
                                 <th class="inv-col-check" title="Verificado"><i class="bi bi-check2-square"></i></th>
                                 <th>#</th>
+                                <th class="inv-col-sermich" title="Se encontró en la documentación del SERMICH">SERMICH</th>
                                 <th>Descripción</th>
                                 <th>Marca</th>
                                 <th>Modelo</th>
@@ -119,6 +124,7 @@
                                     data-url-verificar="{{ route('inventario.verificar', $d->id) }}"
                                     data-url-revision="{{ route('inventario.revision', $d->id) }}"
                                     data-url-disponible="{{ route('inventario.disponible', $d->id) }}"
+                                    data-url-sermich="{{ route('inventario.sermich', $d->id) }}"
                                     data-url-localizacion="{{ route('inventario.localizacion', $d->id) }}"
                                     data-url-baja="{{ route('inventario.baja', $d->id) }}">
                                     <td class="inv-col-check">
@@ -126,6 +132,10 @@
                                                aria-label="Verificado: {{ $d->descripcion }} {{ $d->marca }} {{ $d->modelo }}">
                                     </td>
                                     <td class="inv-col-num">{{ $d->id }}</td>
+                                    <td class="inv-col-sermich">
+                                        <input type="checkbox" class="form-check-input js-sermich" @checked($d->sermich) @disabled($d->dadoDeBaja())
+                                               aria-label="En documentación del SERMICH: {{ $d->descripcion }} {{ $d->marca }} {{ $d->modelo }}">
+                                    </td>
                                     <td>
                                         <input type="text" class="form-control inv-in inv-w-m" data-campo="descripcion" value="{{ $d->descripcion }}" list="inv-descripciones" maxlength="120" @disabled($bloqueado) aria-label="Descripción" placeholder="¿Qué es?">
                                         <span class="inv-etiqueta js-etiqueta" hidden></span>
@@ -182,9 +192,9 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="10" class="inv-vacio">Aún no hay dispositivos. Agrega el primero con «Nuevo dispositivo».</td></tr>
+                                <tr><td colspan="11" class="inv-vacio">Aún no hay dispositivos. Agrega el primero con «Nuevo dispositivo».</td></tr>
                             @endforelse
-                            <tr id="inv-sin-resultados" hidden><td colspan="10"class="inv-vacio">Ningún dispositivo coincide con el filtro.</td></tr>
+                            <tr id="inv-sin-resultados" hidden><td colspan="11" class="inv-vacio">Ningún dispositivo coincide con el filtro.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -681,6 +691,13 @@
 
             tr.querySelector('.js-etiqueta-disponible').hidden = !(d.disponible && !d.baja);
 
+            var sermich = tr.querySelector('.js-sermich');
+            sermich.checked = !!d.sermich;
+            sermich.disabled = !!d.baja;
+            sermich.title = d.baja ? 'Dado de baja'
+                : d.sermich ? 'Se encontró en la documentación del SERMICH · clic para quitar la marca'
+                : 'Marcar: se encontró en la documentación del SERMICH';
+
             tr.classList.toggle('is-verificado', !!d.verificado);
             tr.classList.toggle('is-revisar', !!d.revisar);
             tr.classList.toggle('is-no-localizado', !!d.no_localizado && !d.baja);
@@ -744,6 +761,14 @@
             filtrar();
         }
 
+        /* Toma lo que dice el servidor sin tocar lo escrito en el renglón (puede haber cambios sin guardar). */
+        function actualizarOrig(tr, d) {
+            tr.dataset.orig = JSON.stringify(d);
+            revisarSucio(tr);
+            contar();
+            filtrar();
+        }
+
         function guardarFila(tr) {
             if (!revisarSucio(tr)) return Promise.resolve();
             limpiarErrores(tr);
@@ -769,6 +794,8 @@
             revisar:        function (o) { return !o.baja && o.revisar; },
             malos:          function (o) { return !o.baja && o.estado_uso === 'malo'; },
             disponibles:    function (o) { return !o.baja && o.disponible; },
+            sermich:        function (o) { return !o.baja && o.sermich; },
+            sin_sermich:    function (o) { return !o.baja && !o.sermich; },
             no_localizados: function (o) { return !o.baja && o.no_localizado; },
             bajas:          function (o) { return o.baja; }
         };
@@ -841,6 +868,17 @@
                 razon.hidden = e.target.value !== 'malo';
                 if (e.target.value === 'malo' && !razon.value.trim()) razon.focus();
                 revisarSucio(tr);
+            }
+
+            if (e.target.classList.contains('js-sermich')) {
+                // Se guarda al momento, aunque el renglón esté verificado: no cambia los datos del equipo.
+                var marca = e.target;
+                var quiere = marca.checked;
+                marca.disabled = true;
+                pedir(tr.dataset.urlSermich, 'PATCH', { sermich: quiere })
+                    .then(function (j) { actualizarOrig(tr, j.dispositivo); pintarSituacion(tr, j.dispositivo); avisar(j.message); })
+                    .catch(function (err) { marca.checked = !quiere; avisar(err.message, true); })
+                    .finally(function () { marca.disabled = !!orig(tr).baja; });
             }
 
             if (e.target.classList.contains('js-verificar')) {

@@ -45,7 +45,8 @@ class InventarioDispositivo extends Model
         'revisar'              => 'Marcado para revisión',
         'revisar_nota'         => 'Nota de revisión',
         'disponible'           => 'Disponible',
-        'no_localizado'        => 'No localizado',
+        'sermich'              => 'En documentación del SERMICH',
+        'no_localizado'       => 'No localizado',
         'no_localizado_motivo' => 'Explicación de no localizado',
         'baja_motivo'          => 'Motivo de la baja',
     ];
@@ -67,6 +68,7 @@ class InventarioDispositivo extends Model
         'verificado'       => 'boolean',
         'revisar'          => 'boolean',
         'disponible'       => 'boolean',
+        'sermich'          => 'boolean',
         'no_localizado'    => 'boolean',
         'verificado_at'    => 'datetime',
         'no_localizado_at' => 'datetime',
@@ -145,7 +147,8 @@ class InventarioDispositivo extends Model
             'revisar'              => $this->revisar,
             'revisar_nota'         => $this->revisar_nota,
             'disponible'           => $this->disponible,
-            'no_localizado'        => $this->no_localizado,
+            'sermich'              => $this->sermich,
+            'no_localizado'       => $this->no_localizado,
             'no_localizado_motivo' => $this->no_localizado_motivo,
             'no_localizado_texto'  => $this->no_localizado
                 ? 'Reportado por '.($this->reportoNoLocalizado->name ?? '—').' el '.$this->no_localizado_at?->format('d/m/Y H:i')

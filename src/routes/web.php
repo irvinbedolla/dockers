@@ -459,7 +459,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('administracion/inventario/{id}/verificar',     [App\Http\Controllers\InventarioController::class, 'verificar'])->name('inventario.verificar')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/revision',      [App\Http\Controllers\InventarioController::class, 'revision'])->name('inventario.revision')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/disponible',    [App\Http\Controllers\InventarioController::class, 'disponible'])->name('inventario.disponible')->whereNumber('id');
-            Route::patch('administracion/inventario/{id}/localizacion',  [App\Http\Controllers\InventarioController::class, 'localizacion'])->name('inventario.localizacion')->whereNumber('id');
+            Route::patch('administracion/inventario/{id}/sermich',        [App\Http\Controllers\InventarioController::class, 'sermich'])->name('inventario.sermich')->whereNumber('id');
+            Route::patch('administracion/inventario/{id}/localizacion', [App\Http\Controllers\InventarioController::class, 'localizacion'])->name('inventario.localizacion')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/baja',          [App\Http\Controllers\InventarioController::class, 'baja'])->name('inventario.baja')->whereNumber('id');
             Route::get('administracion/inventario/{id}/resguardo',       [App\Http\Controllers\InventarioController::class, 'resguardo'])->name('inventario.resguardo')->whereNumber('id');
             // Consumibles: la existencia sólo cambia con entradas, salidas y ajustes (App\Http\Controllers\InventarioConsumiblesController).

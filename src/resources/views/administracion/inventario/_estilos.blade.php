@@ -127,9 +127,9 @@
 
     /* Dispositivos: titular / Vo. Bo., disponible, no localizado y baja */
     .inv-w-sel { min-width: 145px; }
-    .inv-tabla--dispositivos { min-width: 1380px; }
+    .inv-tabla--dispositivos { min-width: 1450px; }
     .inv-tabla--dispositivos .inv-w-m { min-width: 170px; }
-    .inv-tabla--dispositivos td:nth-child(3) { width: 26%; }
+    .inv-tabla--dispositivos td:nth-child(4) { width: 26%; } /* descripción */
     .inv-etiqueta { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
     .inv-etiqueta[hidden] { display: none; }
     .inv-etiqueta--no-localizado { background: #FBE4E6; color: #A3162E; }
@@ -149,6 +149,9 @@
     .inv-fila.is-baja .inv-meta--situacion { color: var(--tn-tenue); }
 
     .inv-mov--disponible { border-left-color: #2E7D9A; }
+    .inv-mov--sermich { border-left-color: #6A4C93; }
+    .inv-tabla .inv-col-sermich { text-align: center; width: 64px; }
+    .inv-col-sermich .form-check-input { width: 1.2em; height: 1.2em; margin: 6px 0 0; cursor: pointer; }
     .inv-mov--localizacion { border-left-color: #A3162E; }
     .inv-mov--baja { border-left-color: #5B6B6C; }
 </style>
