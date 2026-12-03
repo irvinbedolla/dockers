@@ -27,6 +27,7 @@ class InventarioConsumible extends Model
         'responsable_nombre' => 'Persona a cargo',
         'responsable_puesto' => 'Puesto de la persona a cargo',
         'observaciones'      => 'Observaciones',
+        'sermich'            => 'En documentación del SERMICH',
         'cantidad'           => 'Existencia',
     ];
 
@@ -48,6 +49,7 @@ class InventarioConsumible extends Model
         'cantidad'      => 'integer',
         'minimo'        => 'integer',
         'verificado'    => 'boolean',
+        'sermich'       => 'boolean',
         'verificado_at' => 'datetime',
     ];
 
@@ -90,6 +92,7 @@ class InventarioConsumible extends Model
             'responsable_puesto' => $this->responsable_puesto,
             'observaciones'      => $this->observaciones,
             'nivel'              => $this->nivel(),
+            'sermich'            => $this->sermich,
             'verificado'         => $this->verificado,
             'verificado_texto'   => $this->verificado
                 ? 'Verificado por '.($this->verificador->name ?? '—').' el '.$this->verificado_at?->format('d/m/Y H:i')

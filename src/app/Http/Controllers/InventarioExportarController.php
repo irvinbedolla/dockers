@@ -25,7 +25,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *  - no_localizados: dispositivos no localizados, con su explicación.
  * Se puede filtrar por delegación y por departamento (éste no se imprime). En
  * PDF se puede escribir quién revisará el inventario: va en la firma de Revisó.
- * Con "sermich", de los dispositivos sólo salen los encontrados en la documentación del SERMICH.
+ * Con "sermich" sólo salen los bienes encontrados en la documentación del SERMICH.
  */
 class InventarioExportarController extends Controller
 {
@@ -108,15 +108,14 @@ class InventarioExportarController extends Controller
 
     /**
      * Sólo se consulta lo que se va a exportar; sin delegación o departamento, salen todos.
-     * $soloSermich: de los dispositivos (y no localizados), sólo los encontrados en la
-     * documentación del SERMICH; los consumibles no llevan esa marca.
+     * $soloSermich: sólo los encontrados en la documentación del SERMICH (en las tres tablas).
      */
     private function datos(array $tablas, ?string $delegacion, ?string $departamento, bool $soloSermich = false): array
     {
         $filtrada = fn (string $tabla) => self::consulta($tabla)
             ->when($delegacion, fn ($q) => $q->where('delegacion', $delegacion))
             ->when($departamento, fn ($q) => $q->where('departamento', $departamento))
-            ->when($soloSermich && $tabla !== 'consumibles', fn ($q) => $q->where('sermich', true));
+            ->when($soloSermich, fn ($q) => $q->where('sermich', true));
 
         $datos = [];
         if (in_array('dispositivos', $tablas, true)) {

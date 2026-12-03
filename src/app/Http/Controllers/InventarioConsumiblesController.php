@@ -146,6 +146,36 @@ class InventarioConsumiblesController extends Controller
         ]);
     }
 
+    /**
+     * Se encontró (o no) en la documentación del SERMICH. Se puede cambiar aunque
+     * esté verificado: no altera los datos ni la existencia.
+     */
+    public function sermich(Request $request, int $id): JsonResponse
+    {
+        $request->validate(['sermich' => 'required|boolean']);
+        $consumible = InventarioConsumible::findOrFail($id);
+        $sermich = $request->boolean('sermich');
+
+        if ($consumible->sermich !== $sermich) {
+            DB::transaction(function () use ($consumible, $sermich) {
+                $consumible->sermich = $sermich;
+                $consumible->save();
+                $this->registrar($consumible, 'sermich', [
+                    'existencia_antes'   => $consumible->cantidad,
+                    'existencia_despues' => $consumible->cantidad,
+                    'datos_antes'        => ['sermich' => (int) ! $sermich],
+                    'datos_despues'      => ['sermich' => (int) $sermich],
+                    'nota'               => $sermich ? 'Se encontró en la documentación del SERMICH' : 'Se quitó la marca de documentación del SERMICH',
+                ]);
+            });
+        }
+
+        return response()->json([
+            'message'    => $sermich ? 'Marcado: está en la documentación del SERMICH.' : 'Se quitó la marca del SERMICH.',
+            'consumible' => $consumible->fresh('verificador')->paraTabla(),
+        ]);
+    }
+
     /** Entrada, salida o ajuste de la existencia. */
     public function movimiento(Request $request, int $id): JsonResponse
     {
@@ -243,8 +273,8 @@ class InventarioConsumiblesController extends Controller
 
             $cambios = [];
             foreach ($m->datos_despues ?? [] as $campo => $valor) {
-                if (in_array($campo, ['responsable_id', 'cantidad'], true)) {
-                    continue; // el nombre del responsable y la existencia ya se leen aparte
+                if (in_array($campo, ['responsable_id', 'cantidad', 'sermich'], true)) {
+                    continue; // el nombre del responsable, la existencia y el SERMICH ya se leen aparte
                 }
                 if ($m->movimiento === 'alta' && ($valor === null || $valor === '')) {
                     continue;

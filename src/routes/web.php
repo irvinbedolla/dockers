@@ -469,6 +469,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('administracion/inventario/consumibles',                   [App\Http\Controllers\InventarioConsumiblesController::class, 'guardar'])->name('inventario.consumibles.guardar');
             Route::put('administracion/inventario/consumibles/{id}',               [App\Http\Controllers\InventarioConsumiblesController::class, 'actualizar'])->name('inventario.consumibles.actualizar')->whereNumber('id');
             Route::patch('administracion/inventario/consumibles/{id}/verificar',   [App\Http\Controllers\InventarioConsumiblesController::class, 'verificar'])->name('inventario.consumibles.verificar')->whereNumber('id');
+            Route::patch('administracion/inventario/consumibles/{id}/sermich',     [App\Http\Controllers\InventarioConsumiblesController::class, 'sermich'])->name('inventario.consumibles.sermich')->whereNumber('id');
             Route::post('administracion/inventario/consumibles/{id}/movimiento',   [App\Http\Controllers\InventarioConsumiblesController::class, 'movimiento'])->name('inventario.consumibles.movimiento')->whereNumber('id');
         });
         Route::get('administracion/sedes',                  [AdministracionController::class, 'configuracion_sedes'])->name('configuracion_sedes');

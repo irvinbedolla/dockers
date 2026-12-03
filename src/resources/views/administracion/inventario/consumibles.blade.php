@@ -18,6 +18,8 @@
         'verificados' => $consumibles->where('verificado', true)->count(),
         'bajo'        => $niveles->filter(fn ($n) => $n === 'bajo')->count(),
         'agotado'     => $niveles->filter(fn ($n) => $n === 'agotado')->count(),
+        'sermich'     => $consumibles->where('sermich', true)->count(),
+        'sin_sermich' => $consumibles->where('sermich', false)->count(),
     ];
     $filtros = [
         'todos'       => 'Todos',
@@ -25,6 +27,8 @@
         'verificados' => 'Verificados',
         'bajo'        => 'Por agotarse',
         'agotado'     => 'Agotados',
+        'sermich'     => 'En SERMICH',
+        'sin_sermich' => 'Sin SERMICH',
     ];
     $textoNivel = ['bajo' => 'Por agotarse', 'agotado' => 'Agotado'];
     $delegaciones = App\Models\InventarioDispositivo::DELEGACIONES;
@@ -83,11 +87,12 @@
 
             <div class="tn-tarjeta inv-tabla-caja">
                 <div class="inv-scroll">
-                    <table class="table inv-tabla" id="inv-tabla" style="min-width: 1900px;">
+                    <table class="table inv-tabla" id="inv-tabla" style="min-width: 1970px;">
                         <thead>
                             <tr>
                                 <th class="inv-col-check" title="Verificado"><i class="bi bi-check2-square"></i></th>
                                 <th>#</th>
+                                <th class="inv-col-sermich" title="Se encontró en la documentación del SERMICH">SERMICH</th>
                                 <th>Descripción</th>
                                 <th>Marca</th>
                                 <th>Modelo</th>
@@ -111,6 +116,7 @@
                                     data-orig="{{ json_encode($fila) }}"
                                     data-url-actualizar="{{ route('inventario.consumibles.actualizar', $c->id) }}"
                                     data-url-verificar="{{ route('inventario.consumibles.verificar', $c->id) }}"
+                                    data-url-sermich="{{ route('inventario.consumibles.sermich', $c->id) }}"
                                     data-url-movimiento="{{ route('inventario.consumibles.movimiento', $c->id) }}">
                                     <td class="inv-col-check">
                                         <input type="checkbox" class="form-check-input js-verificar" @checked($bloqueado)
@@ -118,6 +124,11 @@
                                                title="{{ $bloqueado ? $fila['verificado_texto'] : 'Marcar como verificado (conté y la existencia es correcta)' }}">
                                     </td>
                                     <td class="inv-col-num">{{ $c->id }}</td>
+                                    <td class="inv-col-sermich">
+                                        <input type="checkbox" class="form-check-input js-sermich" @checked($c->sermich)
+                                               aria-label="En documentación del SERMICH: {{ $c->descripcion }} {{ $c->marca }}"
+                                               title="{{ $c->sermich ? 'Se encontró en la documentación del SERMICH · clic para quitar la marca' : 'Marcar: se encontró en la documentación del SERMICH' }}">
+                                    </td>
                                     <td><input type="text" class="form-control inv-in inv-w-m" data-campo="descripcion" value="{{ $c->descripcion }}" list="inv-descripciones" maxlength="120" @disabled($bloqueado) aria-label="Descripción" placeholder="¿Qué es?"></td>
                                     <td><input type="text" class="form-control inv-in inv-w-s" data-campo="marca" value="{{ $c->marca }}" maxlength="80" @disabled($bloqueado) aria-label="Marca"></td>
                                     <td><input type="text" class="form-control inv-in inv-w-s" data-campo="modelo" value="{{ $c->modelo }}" maxlength="120" @disabled($bloqueado) aria-label="Modelo"></td>
@@ -166,9 +177,9 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="15" class="inv-vacio">Aún no hay consumibles. Agrega el primero con «Nuevo consumible».</td></tr>
+                                <tr><td colspan="16" class="inv-vacio">Aún no hay consumibles. Agrega el primero con «Nuevo consumible».</td></tr>
                             @endforelse
-                            <tr id="inv-sin-resultados" hidden><td colspan="15"class="inv-vacio">Ningún consumible coincide con el filtro.</td></tr>
+                            <tr id="inv-sin-resultados" hidden><td colspan="16" class="inv-vacio">Ningún consumible coincide con el filtro.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -515,10 +526,27 @@
             check.title = d.verificado ? d.verificado_texto : 'Marcar como verificado (conté y la existencia es correcta)';
             tr.classList.toggle('is-verificado', !!d.verificado);
             tr.classList.remove('is-sucio');
+            pintarSermich(tr, d);
 
             tr.querySelector('.js-historial').dataset.titulo = 'Historial · ' + nombre(d);
 
             limpiarErrores(tr);
+            contar();
+            filtrar();
+        }
+
+        /* Marca del SERMICH: se puede cambiar aunque esté verificado (no toca los datos ni la existencia). */
+        function pintarSermich(tr, d) {
+            var marca = tr.querySelector('.js-sermich');
+            marca.checked = !!d.sermich;
+            marca.title = d.sermich ? 'Se encontró en la documentación del SERMICH · clic para quitar la marca'
+                : 'Marcar: se encontró en la documentación del SERMICH';
+        }
+
+        /* Toma lo que dice el servidor sin tocar lo escrito en el renglón (puede haber cambios sin guardar). */
+        function actualizarOrig(tr, d) {
+            tr.dataset.orig = JSON.stringify(d);
+            revisarSucio(tr);
             contar();
             filtrar();
         }
@@ -546,7 +574,9 @@
                 pendientes: datos.filter(function (o) { return !o.verificado; }).length,
                 verificados: datos.filter(function (o) { return o.verificado; }).length,
                 bajo: datos.filter(function (o) { return o.nivel === 'bajo'; }).length,
-                agotado: datos.filter(function (o) { return o.nivel === 'agotado'; }).length
+                agotado: datos.filter(function (o) { return o.nivel === 'agotado'; }).length,
+                sermich: datos.filter(function (o) { return o.sermich; }).length,
+                sin_sermich: datos.filter(function (o) { return !o.sermich; }).length
             };
             Object.keys(c).forEach(function (k) {
                 var e = document.querySelector('[data-cuenta="' + k + '"]');
@@ -570,7 +600,9 @@
                         || (filtroActual === 'pendientes' && !o.verificado)
                         || (filtroActual === 'verificados' && o.verificado)
                         || (filtroActual === 'bajo' && o.nivel === 'bajo')
-                        || (filtroActual === 'agotado' && o.nivel === 'agotado');
+                        || (filtroActual === 'agotado' && o.nivel === 'agotado')
+                        || (filtroActual === 'sermich' && o.sermich)
+                        || (filtroActual === 'sin_sermich' && !o.sermich);
                     if (ok && q) {
                         var hay = [o.id, o.descripcion, o.marca, o.modelo, o.unidad, o.ubicacion, o.delegacion, o.departamento, o.responsable_nombre,
                             o.responsable_puesto, o.observaciones].map(texto).join(' ').toLowerCase();
@@ -609,6 +641,16 @@
 
         tabla.addEventListener('change', function (e) {
             var tr = e.target.closest('tr.inv-fila');
+            if (tr && e.target.classList.contains('js-sermich')) {
+                var marca = e.target;
+                var quiere = marca.checked;
+                marca.disabled = true;
+                pedir(tr.dataset.urlSermich, 'PATCH', { sermich: quiere })
+                    .then(function (j) { actualizarOrig(tr, j.consumible); pintarSermich(tr, j.consumible); avisar(j.message); })
+                    .catch(function (err) { marca.checked = !quiere; avisar(err.message, true); })
+                    .finally(function () { marca.disabled = false; });
+                return;
+            }
             if (!tr || !e.target.classList.contains('js-verificar')) return;
             var check = e.target;
             if (check.checked) {
