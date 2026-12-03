@@ -1367,13 +1367,19 @@ body {font-family: Arial;}
                                     <td>{{$citado->curp}}</td>
                                     <td>{{$citado->colonia}}." ".{{$citado->calle}}</td>
                                     <td>
+                                        {{-- La solicitud debe conservar al menos un citado; el motivo va al historial. --}}
+                                        @if(count($citados) <= 1)
+                                            <span class="text-muted small">Es el único citado</span>
+                                        @else
                                         <form method="POST" action="{{ route('borrar_citado_edicion') }} ">
                                             @csrf
                                             <input type="hidden" name="_method" value="DELETE">
                                             <input type="hidden" name="id" value="{{$id}}">
                                             <input type="hidden" name="borrar" value="{{$citado->id}}">
-                                            <button class="btn btn-danger" onclick=editar_rol(); type="submit">Eliminar</button>
+                                            <input type="hidden" name="motivo" value="">
+                                            <button class="btn btn-danger js-borrar-citado" type="button" data-nombre="{{ trim(preg_replace('/\s+/', ' ', $citado->nombre.' '.$citado->primer_apellido.' '.$citado->segundo_apellido)) }}">Eliminar</button>
                                         </form>
+                                        @endif
                                     </td>   
                                 </tr>
                                 @endforeach
@@ -1387,6 +1393,8 @@ body {font-family: Arial;}
             </div>
         </div>
     </div>
+
+@include('solicitudes.partials.borrar_citado_motivo')
 
 <div id="menu_carga" style ="display: none;">
     <div>.</div>
