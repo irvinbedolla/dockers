@@ -65,7 +65,7 @@
                                 foreach ($representantes as $r) {
                                     if (($r->notificacion ?? null) === 'Centro' || ($r->notificacion ?? null) === 'Exhorto') {
                                         $totalCentroTop++;
-                                        $tieneComparecenciaTop = ($r->id_abogado > 0 || !is_null($r->id_fisica));
+                                        $tieneComparecenciaTop = ($r->id_abogado > 0);
                                         if (!$tieneComparecenciaTop) {
                                             $totalCentroSinComparecenciaTop++;
                                         }
@@ -1402,7 +1402,7 @@
     @php
         $hayRepresentante = 0;
         foreach ($representantes as $representante) {
-            if (!is_null($representante->id_abogado) || !is_null($representante->id_fisica)) {
+            if ($representante->id_abogado > 0) {
                 $hayRepresentante = 1;
                 break;
             }
@@ -1412,7 +1412,7 @@
         $totalCitadosConComparecencia = 0;
         foreach ($representantes as $representante) {
             $totalCitados++;
-            if (!is_null($representante->id_abogado) || !is_null($representante->id_fisica)) {
+            if ($representante->id_abogado > 0) {
                 $totalCitadosConComparecencia++;
             }
         }
@@ -1428,7 +1428,7 @@
             if (($representante->notificacion ?? null) === 'Centro') {
                 $hayNotificacionCentro = true;
                 $totalCentro++;
-                $tieneComparecencia = (!is_null($representante->id_abogado) || !is_null($representante->id_fisica));
+                $tieneComparecencia = ($representante->id_abogado > 0);
                 if (!$tieneComparecencia) {
                     $totalCentroSinComparecencia++;
                 }
@@ -1439,7 +1439,7 @@
 
         $hayAlMenosUnAbogado = 0;
         foreach ($representantes as $representante) {
-            if (!is_null($representante->id_abogado)) {
+            if ($representante->id_abogado > 0) {
                 $hayAlMenosUnAbogado = 1;
                 break;
             }
@@ -1451,7 +1451,7 @@
         $bandera = 0;
         foreach ($representantes as $representante) {
             if (($representante->notificacion ?? null) === 'Centro') {
-                $tieneRepresentante = (!is_null($representante->id_abogado) || !is_null($representante->id_fisica));
+                $tieneRepresentante = ($representante->id_abogado > 0);
                 if (!$tieneRepresentante) {
                     $bandera = 1;
                     break;
