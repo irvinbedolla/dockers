@@ -164,8 +164,8 @@
                                         </select>
                                     </td>
                                     <td>
-                                        <input type="text" class="form-control inv-in inv-w-l js-resguardante" data-campo="responsable_nombre" value="{{ $c->responsable_nombre }}"
-                                               list="inv-usuarios" maxlength="191" @disabled($bloqueado) aria-label="Persona a cargo" placeholder="Elegir usuario o escribir">
+                                        <input type="text" class="form-control inv-in inv-w-l js-resguardante" data-campo="responsable_nombre" value="{{ $c->responsable_nombre }}" data-lista="inv-usuarios"
+                                               maxlength="191" @disabled($bloqueado) aria-label="Persona a cargo" placeholder="Escribe el nombre">
                                         <input type="hidden" class="inv-in" data-campo="responsable_id" value="{{ $c->responsable_id }}">
                                     </td>
                                     <td><input type="text" class="form-control inv-in inv-w-m" data-campo="responsable_puesto" value="{{ $c->responsable_puesto }}" maxlength="150" @disabled($bloqueado) aria-label="Puesto de la persona a cargo"></td>
@@ -277,7 +277,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="n-responsable">Persona a cargo</label>
-                            <input type="text" class="form-control js-resguardante" id="n-responsable" name="responsable_nombre" list="inv-usuarios" maxlength="191" placeholder="Elegir usuario o escribir">
+                            <input type="text" class="form-control js-resguardante" id="n-responsable" name="responsable_nombre" data-lista="inv-usuarios" maxlength="191" placeholder="Escribe el nombre">
                             <input type="hidden" name="responsable_id">
                         </div>
                         <div class="col-md-5">
@@ -506,6 +506,13 @@
                 delegacionSelect.value = delegacion;
             }
         }
+
+        /* Las listas de nombres se sugieren hasta llevar 3 letras: sin eso despliegan todos los usuarios al entrar al campo. */
+        document.addEventListener('input', function (e) {
+            var t = e.target;
+            if (!t.dataset || !t.dataset.lista) return;
+            if (t.value.trim().length >= 3) { t.setAttribute('list', t.dataset.lista); } else { t.removeAttribute('list'); }
+        }, true);
 
         /* ---------- renglones ---------- */
 

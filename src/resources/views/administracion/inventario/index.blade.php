@@ -285,7 +285,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="n-resguardante">Resguardante</label>
-                            <input type="text" class="form-control js-resguardante" id="n-resguardante" name="resguardante_nombre" list="inv-usuarios" maxlength="191" placeholder="Elegir usuario o escribir">
+                            <input type="text" class="form-control js-resguardante" id="n-resguardante" name="resguardante_nombre" data-lista="inv-usuarios" maxlength="191" placeholder="Escribe el nombre">
                             <input type="hidden" name="resguardante_id">
                         </div>
                         <div class="col-md-5">
@@ -294,7 +294,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="n-titular">Titular</label>
-                            <input type="text" class="form-control js-persona" id="n-titular" name="titular_nombre" data-puesto="titular_puesto" list="inv-personas" maxlength="191">
+                            <input type="text" class="form-control js-persona" id="n-titular" name="titular_nombre" data-puesto="titular_puesto" data-lista="inv-personas" maxlength="191">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label" for="n-titular-puesto">Cargo del titular</label>
@@ -302,7 +302,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="n-vobo">Vo. Bo.</label>
-                            <input type="text" class="form-control js-persona" id="n-vobo" name="vobo_nombre" data-puesto="vobo_puesto" list="inv-personas" maxlength="191"
+                            <input type="text" class="form-control js-persona" id="n-vobo" name="vobo_nombre" data-puesto="vobo_puesto" data-lista="inv-personas" maxlength="191"
                                    value="{{ $ultimoVobo['nombre'] ?? '' }}">
                         </div>
                         <div class="col-md-5">
@@ -355,7 +355,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="d-resguardante">Resguardante</label>
-                            <input type="text" class="form-control js-resguardante" id="d-resguardante" name="resguardante_nombre" list="inv-usuarios" maxlength="191" placeholder="Elegir usuario o escribir">
+                            <input type="text" class="form-control js-resguardante" id="d-resguardante" name="resguardante_nombre" data-lista="inv-usuarios" maxlength="191" placeholder="Escribe el nombre">
                             <input type="hidden" name="resguardante_id">
                         </div>
                         <div class="col-md-5">
@@ -364,7 +364,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="d-titular">Titular</label>
-                            <input type="text" class="form-control js-persona" id="d-titular" name="titular_nombre" data-puesto="titular_puesto" list="inv-personas" maxlength="191">
+                            <input type="text" class="form-control js-persona" id="d-titular" name="titular_nombre" data-puesto="titular_puesto" data-lista="inv-personas" maxlength="191">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label" for="d-titular-puesto">Cargo del titular</label>
@@ -372,7 +372,7 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label" for="d-vobo">Vo. Bo.</label>
-                            <input type="text" class="form-control js-persona" id="d-vobo" name="vobo_nombre" data-puesto="vobo_puesto" list="inv-personas" maxlength="191">
+                            <input type="text" class="form-control js-persona" id="d-vobo" name="vobo_nombre" data-puesto="vobo_puesto" data-lista="inv-personas" maxlength="191">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label" for="d-vobo-puesto">Cargo del Vo. Bo.</label>
@@ -567,6 +567,13 @@
         ['inv-form-nuevo', 'inv-form-detalle', 'inv-modal-localizacion', 'inv-modal-baja'].forEach(function (id) {
             document.getElementById(id).addEventListener('input', aMayusculas, true);
         });
+
+        /* Las listas de nombres se sugieren hasta llevar 3 letras: sin eso despliegan todos los usuarios al entrar al campo. */
+        document.addEventListener('input', function (e) {
+            var t = e.target;
+            if (!t.dataset || !t.dataset.lista) return;
+            if (t.value.trim().length >= 3) { t.setAttribute('list', t.dataset.lista); } else { t.removeAttribute('list'); }
+        }, true);
 
         function pedir(url, metodo, cuerpo) {
             return fetch(url, {
