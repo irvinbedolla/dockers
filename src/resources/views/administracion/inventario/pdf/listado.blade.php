@@ -1,7 +1,7 @@
 {{--
     Listados del inventario en PDF (dompdf, A4 vertical), de "Exportar datos":
     App\Http\Controllers\InventarioExportarController y App\Support\InventarioPdf.
-    $tablas trae las tablas elegidas (dispositivos, consumibles, no_localizados);
+    $tablas trae las tablas elegidas (dispositivos, consumibles, no_localizados, consumibles_no_localizados);
     cada una sale en su propia hoja con encabezado institucional, su tabla
     (vista parcial con el mismo nombre) y firmas de Elaboró, Revisó y Vo. Bo.
     El "Página X de Y" lo escribe InventarioPdf.

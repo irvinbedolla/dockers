@@ -27,6 +27,9 @@ class InventarioConsumible extends Model
         'responsable_nombre' => 'Persona a cargo',
         'responsable_puesto' => 'Puesto de la persona a cargo',
         'observaciones'      => 'Observaciones',
+        'sermich'            => 'En documentación del SERMICH',
+        'no_localizado'      => 'No localizado',
+        'no_localizado_motivo' => 'Explicación de no localizado',
         'cantidad'           => 'Existencia',
     ];
 
@@ -48,12 +51,20 @@ class InventarioConsumible extends Model
         'cantidad'      => 'integer',
         'minimo'        => 'integer',
         'verificado'    => 'boolean',
+        'sermich'       => 'boolean',
+        'no_localizado' => 'boolean',
         'verificado_at' => 'datetime',
+        'no_localizado_at' => 'datetime',
     ];
 
     public function verificador()
     {
         return $this->belongsTo(User::class, 'verificado_por');
+    }
+
+    public function reportoNoLocalizado()
+    {
+        return $this->belongsTo(User::class, 'no_localizado_por');
     }
 
     public function movimientos()
@@ -90,6 +101,12 @@ class InventarioConsumible extends Model
             'responsable_puesto' => $this->responsable_puesto,
             'observaciones'      => $this->observaciones,
             'nivel'              => $this->nivel(),
+            'sermich'            => $this->sermich,
+            'no_localizado'      => $this->no_localizado,
+            'no_localizado_motivo' => $this->no_localizado_motivo,
+            'no_localizado_texto'  => $this->no_localizado
+                ? 'Reportado por '.($this->reportoNoLocalizado->name ?? '—').' el '.$this->no_localizado_at?->format('d/m/Y H:i')
+                : '',
             'verificado'         => $this->verificado,
             'verificado_texto'   => $this->verificado
                 ? 'Verificado por '.($this->verificador->name ?? '—').' el '.$this->verificado_at?->format('d/m/Y H:i')

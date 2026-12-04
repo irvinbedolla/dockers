@@ -13,8 +13,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 class InventarioPdf
 {
     /**
-     * @param  string[]  $tablas  dispositivos, consumibles y/o no_localizados, en el orden en que salen
-     * @param  array  $datos  colecciones que usan esas vistas (dispositivos, consumibles, noLocalizados)
+     * @param  string[]  $tablas  dispositivos, consumibles, no_localizados y/o consumibles_no_localizados, en el orden en que salen
+     * @param  array  $datos  colecciones que usan esas vistas (dispositivos, consumibles, noLocalizados, consumiblesNoLocalizados)
      */
     public static function listado(array $tablas, array $datos, string $archivo)
     {
