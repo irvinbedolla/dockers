@@ -59,7 +59,7 @@ final class Catalogos
         'PRIVADA', 'RETORNO', 'VIADUCTO',
     ];
 
-    /** Como en SeerController::update_notificador: el exhorto pasa al notificador de exhortos de la sede. */
+    /** Como en AtenderNotificacionesController::guardar: el exhorto pasa al notificador de exhortos de la sede. */
     public const NOTIFICADOR_EXHORTO_POR_MUNICIPIO = [
         'Morelia' => 57, 'Zitacuaro' => 57, 'Zitácuaro' => 57,
         'Uruapan' => 58, 'Lázaro Cárdenas' => 58,
