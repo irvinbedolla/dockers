@@ -6,7 +6,7 @@
     escribir quién revisará el inventario (firma de Revisó). Todo va en un solo archivo.
     $actual: la tabla que viene marcada (la de la pestaña donde se está).
     El botón que lo abre: data-bs-target="#inv-modal-exportar".
-    Usa el datalist #inv-usuarios de la página para proponer nombres.
+    El nombre de quien revisa se escribe libre, sin sugerencias de usuarios.
     Servidor: App\Http\Controllers\InventarioExportarController.
 --}}
 @php
@@ -99,7 +99,7 @@
 
                 <div id="inv-exportar-firma">
                     <label class="form-label fw-semibold" for="inv-exportar-reviso">¿Quién revisará el inventario? <span class="text-muted fw-normal">(opcional)</span></label>
-                    <input type="text" class="form-control" id="inv-exportar-reviso" name="reviso" maxlength="191" list="inv-usuarios"
+                    <input type="text" class="form-control" id="inv-exportar-reviso" name="reviso" maxlength="191"
                            placeholder="Persona que revisará el inventario" autocomplete="off">
                     <div class="form-text mb-3">Sale en el PDF, en la firma de «Revisó». Si lo dejas vacío, queda la línea para escribirlo a mano.</div>
                 </div>
