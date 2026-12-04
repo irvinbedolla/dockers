@@ -6,6 +6,8 @@
     Los datos se corrigen en la tabla mientras no tengan el check, igual que
     Dispositivos. La existencia NO se escribe: cambia con los botones
     + Entrada, − Salida y ± Ajuste, y cualquiera de ellos le quita el check.
+    El botón de ubicación lo marca como no localizado (con su explicación):
+    le quita el check y no se puede verificar hasta que se localice.
     Servidor: App\Http\Controllers\InventarioConsumiblesController.
 --}}
 
@@ -20,6 +22,7 @@
         'agotado'     => $niveles->filter(fn ($n) => $n === 'agotado')->count(),
         'sermich'     => $consumibles->where('sermich', true)->count(),
         'sin_sermich' => $consumibles->where('sermich', false)->count(),
+        'no_localizados' => $consumibles->where('no_localizado', true)->count(),
     ];
     $filtros = [
         'todos'       => 'Todos',
@@ -29,6 +32,7 @@
         'agotado'     => 'Agotados',
         'sermich'     => 'En SERMICH',
         'sin_sermich' => 'Sin SERMICH',
+        'no_localizados' => 'No localizados',
     ];
     $textoNivel = ['bajo' => 'Por agotarse', 'agotado' => 'Agotado'];
     $delegaciones = App\Models\InventarioDispositivo::DELEGACIONES;
@@ -117,6 +121,7 @@
                                     data-url-actualizar="{{ route('inventario.consumibles.actualizar', $c->id) }}"
                                     data-url-verificar="{{ route('inventario.consumibles.verificar', $c->id) }}"
                                     data-url-sermich="{{ route('inventario.consumibles.sermich', $c->id) }}"
+                                    data-url-localizacion="{{ route('inventario.consumibles.localizacion', $c->id) }}"
                                     data-url-movimiento="{{ route('inventario.consumibles.movimiento', $c->id) }}">
                                     <td class="inv-col-check">
                                         <input type="checkbox" class="form-check-input js-verificar" @checked($bloqueado)
@@ -129,7 +134,10 @@
                                                aria-label="En documentación del SERMICH: {{ $c->descripcion }} {{ $c->marca }}"
                                                title="{{ $c->sermich ? 'Se encontró en la documentación del SERMICH · clic para quitar la marca' : 'Marcar: se encontró en la documentación del SERMICH' }}">
                                     </td>
-                                    <td><input type="text" class="form-control inv-in inv-w-m" data-campo="descripcion" value="{{ $c->descripcion }}" list="inv-descripciones" maxlength="120" @disabled($bloqueado) aria-label="Descripción" placeholder="¿Qué es?"></td>
+                                    <td>
+                                        <input type="text" class="form-control inv-in inv-w-m" data-campo="descripcion" value="{{ $c->descripcion }}" list="inv-descripciones" maxlength="120" @disabled($bloqueado) aria-label="Descripción" placeholder="¿Qué es?">
+                                        <span class="inv-etiqueta inv-etiqueta--no-localizado js-etiqueta" hidden>No localizado</span>
+                                    </td>
                                     <td><input type="text" class="form-control inv-in inv-w-s" data-campo="marca" value="{{ $c->marca }}" maxlength="80" @disabled($bloqueado) aria-label="Marca"></td>
                                     <td><input type="text" class="form-control inv-in inv-w-s" data-campo="modelo" value="{{ $c->modelo }}" maxlength="120" @disabled($bloqueado) aria-label="Modelo"></td>
                                     <td>
@@ -170,10 +178,12 @@
                                         <button type="button" class="btn btn-sm btn-outline-success inv-btn-mov js-mov" data-mov="entrada" title="Entrada: llegó material">+</button>
                                         <button type="button" class="btn btn-sm btn-outline-danger inv-btn-mov js-mov" data-mov="salida" title="Salida: se entregó o se usó">−</button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary inv-btn-mov js-mov" data-mov="ajuste" title="Ajuste: se contó y hay otra cantidad">±</button>
+                                        <button type="button" class="btn btn-sm btn-light inv-btn-localizacion js-localizacion"><i class="bi bi-geo-alt"></i></button>
                                         <button type="button" class="btn btn-sm btn-light js-historial" title="Historial de este consumible"
                                                 data-consumible="{{ $c->id }}" data-titulo="Historial · {{ $c->descripcion }} {{ $c->marca }}">
                                             <i class="bi bi-clock-history"></i>
                                         </button>
+                                        <span class="inv-meta inv-meta--situacion js-nota-situacion" hidden></span>
                                     </td>
                                 </tr>
                             @empty
@@ -347,6 +357,32 @@
         </div>
     </div>
 
+    {{-- No localizado / localizado --}}
+    <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-localizacion" tabindex="-1" aria-labelledby="inv-localizacion-titulo" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="inv-localizacion-titulo"><i class="bi bi-geo-alt-fill" style="color:#A3162E"></i> <span>No localizado</span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2" id="inv-localizacion-consumible"></p>
+                    <p class="small mb-2" id="inv-localizacion-aviso">Se le quitará el check y saldrá en «Consumibles no localizados» al exportar, hasta que se marque como localizado.</p>
+                    <p class="small text-muted mb-2" id="inv-localizacion-quien" hidden></p>
+                    <label class="form-label" for="inv-localizacion-motivo">¿Por qué no se localizó? *</label>
+                    <textarea class="form-control" id="inv-localizacion-motivo" rows="4" maxlength="2000"
+                              placeholder="Dónde se buscó, desde cuándo falta, a quién se le preguntó…"></textarea>
+                    <div class="invalid-feedback">Explica por qué no se localizó.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-success me-auto" id="inv-localizacion-quitar" hidden><i class="bi bi-geo-alt"></i> Ya se localizó</button>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-danger" id="inv-localizacion-guardar">Marcar no localizado</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Historial --}}
     <div class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" id="inv-modal-historial" tabindex="-1" aria-labelledby="inv-historial-titulo" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -402,7 +438,7 @@
             t.value = mayus;
             try { t.setSelectionRange(ini, fin); } catch (_) {}
         }
-        [tabla, formNuevo, formMov].forEach(function (x) { x.addEventListener('input', aMayusculas, true); });
+        [tabla, formNuevo, formMov, document.getElementById('inv-modal-localizacion')].forEach(function (x) { x.addEventListener('input', aMayusculas, true); });
 
         function pedir(url, metodo, cuerpo) {
             return fetch(url, {
@@ -521,12 +557,10 @@
             tr.classList.toggle('is-bajo', d.nivel === 'bajo');
             tr.classList.toggle('is-agotado', d.nivel === 'agotado');
 
-            var check = tr.querySelector('.js-verificar');
-            check.checked = !!d.verificado;
-            check.title = d.verificado ? d.verificado_texto : 'Marcar como verificado (conté y la existencia es correcta)';
             tr.classList.toggle('is-verificado', !!d.verificado);
             tr.classList.remove('is-sucio');
             pintarSermich(tr, d);
+            pintarLocalizacion(tr, d);
 
             tr.querySelector('.js-historial').dataset.titulo = 'Historial · ' + nombre(d);
 
@@ -541,6 +575,27 @@
             marca.checked = !!d.sermich;
             marca.title = d.sermich ? 'Se encontró en la documentación del SERMICH · clic para quitar la marca'
                 : 'Marcar: se encontró en la documentación del SERMICH';
+        }
+
+        /* Check, botón, etiqueta y explicación según esté o no localizado: no localizado no se puede verificar. */
+        function pintarLocalizacion(tr, d) {
+            var check = tr.querySelector('.js-verificar');
+            check.checked = !!d.verificado;
+            check.disabled = !!d.no_localizado && !d.verificado;
+            check.title = d.verificado ? d.verificado_texto
+                : d.no_localizado ? 'No localizado: márcalo como localizado para poder verificarlo'
+                : 'Marcar como verificado (conté y la existencia es correcta)';
+
+            tr.classList.toggle('is-no-localizado', !!d.no_localizado);
+            var loc = tr.querySelector('.js-localizacion');
+            loc.classList.toggle('is-activa', !!d.no_localizado);
+            loc.title = d.no_localizado ? 'No localizado · ¿ya apareció?' : 'Marcar como no localizado';
+            loc.querySelector('i').className = 'bi ' + (d.no_localizado ? 'bi-geo-alt-fill' : 'bi-geo-alt');
+
+            var situacion = tr.querySelector('.js-nota-situacion');
+            situacion.textContent = d.no_localizado ? d.no_localizado_motivo : '';
+            situacion.title = d.no_localizado_texto || '';
+            tr.querySelector('.js-etiqueta').hidden = situacion.hidden = !d.no_localizado;
         }
 
         /* Toma lo que dice el servidor sin tocar lo escrito en el renglón (puede haber cambios sin guardar). */
@@ -576,7 +631,8 @@
                 bajo: datos.filter(function (o) { return o.nivel === 'bajo'; }).length,
                 agotado: datos.filter(function (o) { return o.nivel === 'agotado'; }).length,
                 sermich: datos.filter(function (o) { return o.sermich; }).length,
-                sin_sermich: datos.filter(function (o) { return !o.sermich; }).length
+                sin_sermich: datos.filter(function (o) { return !o.sermich; }).length,
+                no_localizados: datos.filter(function (o) { return o.no_localizado; }).length
             };
             Object.keys(c).forEach(function (k) {
                 var e = document.querySelector('[data-cuenta="' + k + '"]');
@@ -602,10 +658,11 @@
                         || (filtroActual === 'bajo' && o.nivel === 'bajo')
                         || (filtroActual === 'agotado' && o.nivel === 'agotado')
                         || (filtroActual === 'sermich' && o.sermich)
-                        || (filtroActual === 'sin_sermich' && !o.sermich);
+                        || (filtroActual === 'sin_sermich' && !o.sermich)
+                        || (filtroActual === 'no_localizados' && o.no_localizado);
                     if (ok && q) {
                         var hay = [o.id, o.descripcion, o.marca, o.modelo, o.unidad, o.ubicacion, o.delegacion, o.departamento, o.responsable_nombre,
-                            o.responsable_puesto, o.observaciones].map(texto).join(' ').toLowerCase();
+                            o.responsable_puesto, o.observaciones, o.no_localizado_motivo].map(texto).join(' ').toLowerCase();
                         ok = hay.indexOf(q) !== -1;
                     }
                 }
@@ -684,6 +741,7 @@
             if (e.target.closest('.js-descartar')) descartarFila(tr);
             var mov = e.target.closest('.js-mov');
             if (mov) abrirMovimiento(tr, mov.dataset.mov);
+            if (e.target.closest('.js-localizacion')) abrirLocalizacion(tr);
         });
 
         window.addEventListener('beforeunload', function (e) {
@@ -781,6 +839,52 @@
                 .catch(function (err) { avisar(err.message, true); })
                 .finally(function () { boton.disabled = false; });
         });
+
+        /* ---------- no localizado / localizado ---------- */
+
+        var modalLocalizacion = new bootstrap.Modal(document.getElementById('inv-modal-localizacion'));
+        var motivoLocalizacion = document.getElementById('inv-localizacion-motivo');
+        var filaLocalizacion = null;
+
+        function abrirLocalizacion(tr) {
+            filaLocalizacion = tr;
+            var o = orig(tr);
+            document.querySelector('#inv-localizacion-titulo span').textContent = o.no_localizado ? 'No localizado' : 'Marcar como no localizado';
+            document.getElementById('inv-localizacion-consumible').textContent = nombre(o);
+            document.getElementById('inv-localizacion-aviso').hidden = !!o.no_localizado;
+            var quien = document.getElementById('inv-localizacion-quien');
+            quien.textContent = o.no_localizado_texto || '';
+            quien.hidden = !o.no_localizado;
+            motivoLocalizacion.value = o.no_localizado_motivo || '';
+            motivoLocalizacion.classList.remove('is-invalid');
+            document.getElementById('inv-localizacion-quitar').hidden = !o.no_localizado;
+            document.getElementById('inv-localizacion-guardar').textContent = o.no_localizado ? 'Actualizar explicación' : 'Marcar no localizado';
+            modalLocalizacion.show();
+        }
+
+        /* Sólo cambia la situación: lo escrito sin guardar en el renglón se queda (salvo que se le quite el check). */
+        function enviarLocalizacion(noLocalizado, boton) {
+            var tr = filaLocalizacion;
+            var motivo = motivoLocalizacion.value.trim();
+            if (noLocalizado && !motivo) { motivoLocalizacion.classList.add('is-invalid'); motivoLocalizacion.focus(); return; }
+            boton.disabled = true;
+            pedir(tr.dataset.urlLocalizacion, 'PATCH', { no_localizado: noLocalizado, motivo: noLocalizado ? motivo : null })
+                .then(function (j) {
+                    var d = j.consumible;
+                    if (d.verificado !== orig(tr).verificado) { pintarFila(tr, d); } else { actualizarOrig(tr, d); pintarLocalizacion(tr, d); }
+                    avisar(j.message);
+                    modalLocalizacion.hide();
+                })
+                .catch(function (err) { avisar(err.message, true); })
+                .finally(function () { boton.disabled = false; });
+        }
+
+        motivoLocalizacion.addEventListener('input', function () { this.classList.remove('is-invalid'); });
+        document.getElementById('inv-localizacion-guardar').addEventListener('click', function () { enviarLocalizacion(true, this); });
+        document.getElementById('inv-localizacion-quitar').addEventListener('click', function () { enviarLocalizacion(false, this); });
+        document.getElementById('inv-modal-localizacion').addEventListener('shown.bs.modal', function () { motivoLocalizacion.focus(); });
+
+        filas().forEach(function (tr) { pintarLocalizacion(tr, orig(tr)); });
 
         /* ---------- historial ---------- */
 

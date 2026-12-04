@@ -17,6 +17,7 @@ class InventarioConsumibleMovimiento extends Model
         'edicion'      => 'Corrección',
         'verificacion' => 'Verificación',
         'sermich'      => 'Documentación SERMICH',
+        'localizacion' => 'Localización',
     ];
 
     protected $fillable = [

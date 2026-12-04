@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\InventarioConsumiblesNoLocalizadosSheet;
 use App\Exports\InventarioConsumiblesSheet;
 use App\Exports\InventarioExport;
 use App\Exports\InventarioLibro;
@@ -22,7 +23,8 @@ use Maatwebsite\Excel\Facades\Excel;
  * modal (administracion.inventario._exportar):
  *  - dispositivos: inventario de dispositivos, sólo lo verificado y no dado de baja;
  *  - consumibles: existencias verificadas;
- *  - no_localizados: dispositivos no localizados, con su explicación.
+ *  - no_localizados: dispositivos no localizados, con su explicación;
+ *  - consumibles_no_localizados: consumibles no localizados, con su explicación.
  * Se puede filtrar por delegación y por departamento (éste no se imprime). En
  * PDF se puede escribir quién revisará el inventario: va en la firma de Revisó.
  * Con "sermich" sólo salen los bienes encontrados en la documentación del SERMICH.
@@ -34,6 +36,7 @@ class InventarioExportarController extends Controller
         'dispositivos'   => 'Inventario de dispositivos',
         'consumibles'    => 'Inventario de consumibles',
         'no_localizados' => 'Dispositivos no localizados',
+        'consumibles_no_localizados' => 'Consumibles no localizados',
     ];
 
     /** Nombre del archivo cuando sólo se exporta una tabla. */
@@ -41,6 +44,7 @@ class InventarioExportarController extends Controller
         'dispositivos'   => 'inventario_dispositivos',
         'consumibles'    => 'inventario_consumibles',
         'no_localizados' => 'no_localizados',
+        'consumibles_no_localizados' => 'consumibles_no_localizados',
     ];
 
     /** Lo que sale de cada tabla, antes de filtrar por delegación y departamento. También da los conteos del modal. */
@@ -51,6 +55,7 @@ class InventarioExportarController extends Controller
             'dispositivos'   => InventarioDispositivo::activos()->where('verificado', true),
             'consumibles'    => InventarioConsumible::where('verificado', true),
             'no_localizados' => InventarioDispositivo::activos()->where('no_localizado', true),
+            'consumibles_no_localizados' => InventarioConsumible::where('no_localizado', true),
         };
     }
 
@@ -100,6 +105,9 @@ class InventarioExportarController extends Controller
                 case 'no_localizados':
                     $hojas[] = new InventarioNoLocalizadosSheet($datos['noLocalizados']);
                     break;
+                case 'consumibles_no_localizados':
+                    $hojas[] = new InventarioConsumiblesNoLocalizadosSheet($datos['consumiblesNoLocalizados']);
+                    break;
             }
         }
 
@@ -108,7 +116,7 @@ class InventarioExportarController extends Controller
 
     /**
      * Sólo se consulta lo que se va a exportar; sin delegación o departamento, salen todos.
-     * $soloSermich: sólo los encontrados en la documentación del SERMICH (en las tres tablas).
+     * $soloSermich: sólo los encontrados en la documentación del SERMICH (en todas las tablas).
      */
     private function datos(array $tablas, ?string $delegacion, ?string $departamento, bool $soloSermich = false): array
     {
@@ -126,6 +134,11 @@ class InventarioExportarController extends Controller
         }
         if (in_array('no_localizados', $tablas, true)) {
             $datos['noLocalizados'] = $filtrada('no_localizados')
+                ->with('reportoNoLocalizado:id,name')
+                ->orderBy('no_localizado_at')->orderBy('id')->get();
+        }
+        if (in_array('consumibles_no_localizados', $tablas, true)) {
+            $datos['consumiblesNoLocalizados'] = $filtrada('consumibles_no_localizados')
                 ->with('reportoNoLocalizado:id,name')
                 ->orderBy('no_localizado_at')->orderBy('id')->get();
         }

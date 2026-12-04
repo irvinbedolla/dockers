@@ -17,6 +17,7 @@
         'dispositivos'   => ['icono' => 'bi-pc-display', 'nota' => 'verificados'],
         'consumibles'    => ['icono' => 'bi-box-seam', 'nota' => 'verificados'],
         'no_localizados' => ['icono' => 'bi-geo-alt', 'nota' => 'con su explicación'],
+        'consumibles_no_localizados' => ['icono' => 'bi-geo-alt', 'nota' => 'con su explicación'],
     ];
     // Conteos por delegación, departamento y marca del SERMICH: el modal los suma según el filtro elegido.
     $cuentasExportar = [];

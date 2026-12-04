@@ -32,7 +32,7 @@ class InventarioConsumiblesController extends Controller
 
     public function index()
     {
-        $consumibles = InventarioConsumible::with('verificador:id,name')->orderBy('id')->get();
+        $consumibles = InventarioConsumible::with(['verificador:id,name', 'reportoNoLocalizado:id,name'])->orderBy('id')->get();
 
         $usuarios = User::whereHas('roles')
             ->where('estatus', 'Activo')
@@ -118,7 +118,7 @@ class InventarioConsumiblesController extends Controller
 
         return response()->json([
             'message'    => 'Cambios guardados.',
-            'consumible' => $consumible->fresh('verificador')->paraTabla(),
+            'consumible' => $consumible->fresh(['verificador', 'reportoNoLocalizado'])->paraTabla(),
         ]);
     }
 
@@ -127,6 +127,10 @@ class InventarioConsumiblesController extends Controller
         $request->validate(['verificado' => 'required|boolean']);
         $consumible = InventarioConsumible::findOrFail($id);
         $verificado = $request->boolean('verificado');
+
+        if ($verificado && $consumible->no_localizado) {
+            return response()->json(['message' => 'Está marcado como no localizado. Si ya apareció, márcalo como localizado y luego verifícalo.'], 422);
+        }
 
         if ($consumible->verificado !== $verificado) {
             DB::transaction(function () use ($consumible, $verificado) {
@@ -142,7 +146,7 @@ class InventarioConsumiblesController extends Controller
 
         return response()->json([
             'message'    => $verificado ? 'Consumible verificado.' : 'Se quitó la verificación; ya se puede corregir.',
-            'consumible' => $consumible->fresh('verificador')->paraTabla(),
+            'consumible' => $consumible->fresh(['verificador', 'reportoNoLocalizado'])->paraTabla(),
         ]);
     }
 
@@ -172,7 +176,58 @@ class InventarioConsumiblesController extends Controller
 
         return response()->json([
             'message'    => $sermich ? 'Marcado: está en la documentación del SERMICH.' : 'Se quitó la marca del SERMICH.',
-            'consumible' => $consumible->fresh('verificador')->paraTabla(),
+            'consumible' => $consumible->fresh(['verificador', 'reportoNoLocalizado'])->paraTabla(),
+        ]);
+    }
+
+    /** No localizado (con su explicación) o, de regreso, localizado. Marcarlo le quita el check, como en dispositivos. */
+    public function localizacion(Request $request, int $id): JsonResponse
+    {
+        $request->merge(['motivo' => is_string($request->input('motivo')) ? mb_strtoupper(trim($request->input('motivo'))) : null]);
+        $request->validate([
+            'no_localizado' => 'required|boolean',
+            'motivo'        => 'nullable|required_if:no_localizado,true,1|string|max:2000',
+        ], ['motivo.required_if' => 'Explica por qué no se localizó.']);
+
+        $consumible = InventarioConsumible::findOrFail($id);
+        $noLocalizado = $request->boolean('no_localizado');
+        $motivo = $request->input('motivo') ?: null;
+
+        DB::transaction(function () use ($consumible, $noLocalizado, $motivo) {
+            $antes = ['no_localizado' => (int) $consumible->no_localizado, 'no_localizado_motivo' => $consumible->no_localizado_motivo];
+            $quitoCheck = $noLocalizado && $consumible->verificado;
+
+            $consumible->no_localizado = $noLocalizado;
+            $consumible->no_localizado_motivo = $noLocalizado ? $motivo : null;
+            if (! $consumible->isDirty(['no_localizado', 'no_localizado_motivo'])) {
+                return;
+            }
+            $consumible->no_localizado_at = $noLocalizado ? now() : null;
+            $consumible->no_localizado_por = $noLocalizado ? auth()->id() : null;
+            if ($quitoCheck) {
+                $this->cambiarVerificacion($consumible, false);
+            }
+            $consumible->save();
+
+            if ($quitoCheck) {
+                $this->registrar($consumible, 'verificacion', [
+                    'existencia_antes'   => $consumible->cantidad,
+                    'existencia_despues' => $consumible->cantidad,
+                    'nota'               => 'Se quitó la verificación porque no se localizó',
+                ]);
+            }
+            $this->registrar($consumible, 'localizacion', [
+                'existencia_antes'   => $consumible->cantidad,
+                'existencia_despues' => $consumible->cantidad,
+                'datos_antes'        => $antes,
+                'datos_despues'      => ['no_localizado' => (int) $noLocalizado, 'no_localizado_motivo' => $consumible->no_localizado_motivo],
+                'nota'               => $noLocalizado ? 'No localizado: '.$motivo : 'Se localizó',
+            ]);
+        });
+
+        return response()->json([
+            'message'    => $noLocalizado ? 'Marcado como no localizado.' : 'Marcado como localizado; ya se puede verificar.',
+            'consumible' => $consumible->fresh(['verificador', 'reportoNoLocalizado'])->paraTabla(),
         ]);
     }
 
@@ -252,7 +307,7 @@ class InventarioConsumiblesController extends Controller
 
         return response()->json([
             'message'    => $textos[$datos['movimiento']].($quitoCheck ? ' Se quitó el check: hay que volver a verificarlo.' : ''),
-            'consumible' => $consumible->fresh('verificador')->paraTabla(),
+            'consumible' => $consumible->fresh(['verificador', 'reportoNoLocalizado'])->paraTabla(),
         ]);
     }
 
@@ -273,8 +328,8 @@ class InventarioConsumiblesController extends Controller
 
             $cambios = [];
             foreach ($m->datos_despues ?? [] as $campo => $valor) {
-                if (in_array($campo, ['responsable_id', 'cantidad', 'sermich'], true)) {
-                    continue; // el nombre del responsable, la existencia y el SERMICH ya se leen aparte
+                if (in_array($campo, ['responsable_id', 'cantidad', 'sermich', 'no_localizado', 'no_localizado_motivo'], true)) {
+                    continue; // el nombre del responsable, la existencia, el SERMICH y la localización ya se leen aparte
                 }
                 if ($m->movimiento === 'alta' && ($valor === null || $valor === '')) {
                     continue;
