@@ -12,6 +12,7 @@ use App\Http\Controllers\ModulosController;
 use App\Http\Controllers\HorariosCitasController;
 use App\Http\Controllers\EscanerCitasController;
 use App\Http\Controllers\NotificacionesController;
+use App\Http\Controllers\AtenderNotificacionesController;
 use App\Http\Middleware\SinRecepcion;
 use App\Http\Middleware\SinNotificador;
 use App\Http\Middleware\SinCasosExcepcion;
@@ -718,8 +719,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('permission:por_notificar_asignar');
         Route::get('/notificaciones/busqueda',              [NotificacionesController::class, 'historial'])->name('notificaciones_consultar_busqueda')->middleware(SinNotificador::class);
         Route::get('/notificaciones/detalles/{id}',         [SeerController::class, 'seer_detalles'])->name('seer_detalles');
-        Route::get('/seer/estatus/{id}',                    [SeerController::class, 'seer_estatus'])->name('seer.notificador');
-        Route::post('/seer/updateNotificador',              [SeerController::class, 'update_notificador'])->name('seer.cambioEstatus');
+        // El notificador atiende por expediente: elige citados y registra la diligencia (AtenderNotificacionesController).
+        Route::get('/notificaciones/por-atender',           [AtenderNotificacionesController::class, 'porAtender'])->name('notificaciones.por_atender');
+        Route::get('/notificaciones/atender',               [AtenderNotificacionesController::class, 'formulario'])->name('notificaciones.atender');
+        Route::post('/notificaciones/atender/vista-previa', [AtenderNotificacionesController::class, 'vistaPrevia'])->name('notificaciones.atender.vista_previa');
+        Route::get('/seer/estatus/{id}',                    [AtenderNotificacionesController::class, 'citado'])->name('seer.notificador')->whereNumber('id');
+        Route::post('/seer/updateNotificador',              [AtenderNotificacionesController::class, 'guardar'])->name('seer.cambioEstatus');
         Route::get('/notificador/mihistorial',              [NotificacionesController::class, 'misNotificaciones'])->name('Historial_Notificacador');
         Route::get('/notificaciones/home',                  [NotificacionesController::class, 'inicio'])->name('index_notificaciones');
         // Exhortos: registro y si ya se contestaron. Quienes pueden asignar notificaciones, menos

@@ -47,7 +47,7 @@
                 </a>
                 <h3 class="page__heading mb-0">Mis notificaciones</h3>
             </div>
-            <a href="{{ route('seer') }}" class="btn tn-boton-dorado"><i class="bi bi-signpost-split me-1"></i> Ir a por notificar</a>
+            <a href="{{ route('notificaciones.por_atender') }}" class="btn tn-boton-dorado"><i class="bi bi-signpost-split me-1"></i> Ir a por notificar</a>
         </div>
 
         <div class="section-body">
