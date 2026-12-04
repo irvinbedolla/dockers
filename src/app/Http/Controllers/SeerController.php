@@ -8076,6 +8076,12 @@ class SeerController extends Controller
 
         $sessionKey = "audiencia_data_{$id}";
         
+        if ($rechazo = $this->rechazoSinComparecencia($id, $sessionKey)) {
+            session()->flash('preserve_edit_session', true);
+            return redirect()->route('inicioAudiencia', ['id' => $id, 'audiencia_id' => $audienciaId])
+                ->with('error', $rechazo);
+        }
+
         if (session()->has($sessionKey)) {
             $sessionData = session($sessionKey);
             
@@ -8194,6 +8200,49 @@ class SeerController extends Controller
             return redirect()->route('todas_audiencias');
         }
          
+    }
+
+    /**
+     * Motivo para no pasar a parte3, o null si al menos un citado de la captura comparece.
+     * Tipo 1 (audiencias.blade): el citado tiene abogado (id_abogado). Tipo 2
+     * (audienciasPatronal.blade): comparecencia 'Si'. La persona física (id_fisica) no cuenta.
+     */
+    private function rechazoSinComparecencia($id, string $sessionKey): ?string
+    {
+        $citados = session($sessionKey)['citados'] ?? null;
+        $contexto = [
+            'solicitud'    => $id,
+            'audiencia_id' => request()->input('audiencia_id'),
+            'bandera'      => request()->input('bandera'),
+            'usuario'      => auth()->id(),
+        ];
+
+        if ($citados === null) {
+            \Log::warning('Audiencia: se intentó continuar sin la captura en sesión', $contexto);
+            return 'La captura de la audiencia ya no estaba disponible (¿se abrió en otra pestaña?). Revisa los representantes y vuelve a continuar.';
+        }
+
+        $tipoSolicitud = (int) SeerPerGeneral::where('id', $id)->value('tipo_solicitud');
+        $comparece = collect($citados)->contains(function ($c) use ($tipoSolicitud) {
+            if ($tipoSolicitud === 2) {
+                return ($c->comparecencia ?? null) === 'Si';
+            }
+            return (int) ($c->id_abogado ?? 0) > 0;
+        });
+
+        if ($comparece) {
+            return null;
+        }
+
+        \Log::warning('Audiencia: se intentó continuar sin comparecencias en la captura', $contexto + [
+            'citados' => collect($citados)->map(fn ($c) => [
+                'id'            => $c->id,
+                'id_abogado'    => $c->id_abogado ?? null,
+                'comparecencia' => $c->comparecencia ?? null,
+            ])->values()->all(),
+        ]);
+
+        return 'Ningún citado tiene comparecencia registrada. Revisa los representantes antes de continuar.';
     }
 
     public function mis_solicitudes(){
