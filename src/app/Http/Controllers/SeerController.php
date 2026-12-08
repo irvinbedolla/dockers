@@ -19558,7 +19558,15 @@ class SeerController extends Controller
     public function mostrar_noConciliacion($id) {
         $audiencia = $this->audienciaNoConciliacion($id, request()->query('audiencia_id'));
         $citados = $this->citadosNoConciliacion($id, $audiencia)
-            ->map->only(['id', 'nombre', 'primer_apellido', 'segundo_apellido'])
+            ->map(function ($c) {
+                $calle = implode(' ', array_filter([
+                    $c->tipo_vialidad, $c->calle, $c->n_ext ? '#' . $c->n_ext : null, $c->n_int ? 'int. ' . $c->n_int : null,
+                ]));
+
+                return $c->only(['id', 'nombre', 'primer_apellido', 'segundo_apellido']) + [
+                    'domicilio' => implode(', ', array_filter([$calle, $c->colonia, $c->cp ? 'C.P. ' . $c->cp : null])),
+                ];
+            })
             ->values();
 
         // Petición AJAX del modal: sin citados devuelve la lista vacía ("No hay registros disponibles.")
@@ -19592,7 +19600,7 @@ class SeerController extends Controller
                 fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
                 fn ($a, $b) => $b->id <=> $a->id,
             ])
-            ->unique(fn ($c) => $this->claveNombreCitado($c))
+            ->unique(fn ($c) => $this->claveCitado($c))
             ->sortBy([
                 fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
                 fn ($a, $b) => $a->id <=> $b->id,
@@ -19600,12 +19608,22 @@ class SeerController extends Controller
             ->values();
     }
 
-    private function claveNombreCitado($citado): string
+    // Mismo citado = mismo nombre y mismo domicilio (los campos que imprime la constancia)
+    private function claveCitado($citado): string
     {
-        $nombre = trim(implode(' ', [$citado->nombre, $citado->primer_apellido, $citado->segundo_apellido]));
-        $nombre = Str::upper(preg_replace('/\s+/u', ' ', Str::ascii($nombre)));
+        $normalizar = fn ($valor) => trim(preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii((string) $valor))));
 
-        return $nombre !== '' ? $nombre : 'id:' . $citado->id;
+        $nombre = $normalizar(implode(' ', [$citado->nombre, $citado->primer_apellido, $citado->segundo_apellido]));
+        if ($nombre === '') {
+            return 'id:' . $citado->id;
+        }
+
+        $domicilio = array_map($normalizar, [
+            $citado->tipo_vialidad, $citado->calle, $citado->n_ext, $citado->n_int,
+            $citado->colonia, $citado->cp, $citado->municipio_citado, $citado->estado_citado,
+        ]);
+
+        return $nombre . '|' . implode('|', $domicilio);
     }
 
     // Genera de manera individual las constancias de no conciliación para cada citado
