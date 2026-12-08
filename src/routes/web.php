@@ -45,6 +45,7 @@ use App\Http\Controllers\RecepcionController;
 use App\Http\Controllers\CitaDireccionController;
 use App\Http\Controllers\CorreosController;
 use App\Http\Controllers\AdministracionController;
+use App\Http\Controllers\ReunionesController;
 use App\Http\Controllers\CancelacionCitasController;
 
 use Illuminate\Support\Facades\DB;
@@ -424,6 +425,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Módulos de atención: catálogo, citas del día por módulo y reasignación.
         Route::middleware('role:Super Usuario')->group(function () {
+            // SíMeet — panel de reuniones (videollamadas)
+            Route::get('administracion/reuniones',         [ReunionesController::class, 'index'])->name('reuniones.index');
+            Route::get('administracion/reuniones/vivo',    [ReunionesController::class, 'vivo'])->name('reuniones.vivo');
+            Route::post('administracion/reuniones',        [ReunionesController::class, 'store'])->name('reuniones.crear');
+            Route::delete('administracion/reuniones/{id}', [ReunionesController::class, 'baja'])->name('reuniones.baja')->whereNumber('id');
+
             Route::get('administracion/modulos',                         [ModulosController::class, 'index'])->name('modulos.index');
             Route::post('administracion/modulos',                        [ModulosController::class, 'guardar'])->name('modulos.crear');
             // Tope de citas en línea por IP, correo y teléfono (antes que {modulo}, que la atraparía).
