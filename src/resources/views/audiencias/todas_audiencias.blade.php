@@ -762,7 +762,6 @@
             const idSolicitud = $(this).data('id');
             const idAudiencia = $(this).data('audiencia-id');
             const tabla = $('#listaNoConciliacion');
-            // Solo los citados de la audiencia consultada (seer_citados.audiencia_id)
             const urlData = "{{ url('ObtenerConstancias') }}/" + idSolicitud + "?audiencia_id=" + encodeURIComponent(idAudiencia);
 
             // Ruta base para el PDF individual
@@ -778,7 +777,7 @@
                     if (data.length > 0) {
                         $.each(data, function(index, registro) {
                             // Reemplazamos el placeholder XXX por el ID del citado
-                            const finalPdfUrl = routePdfBase.replace('XXX', registro.id);
+                            const finalPdfUrl = routePdfBase.replace('XXX', registro.id) + "?audiencia_id=" + encodeURIComponent(idAudiencia);
 
                             const row = `
                                 <tr>
