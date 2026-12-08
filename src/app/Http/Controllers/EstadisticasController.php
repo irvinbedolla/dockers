@@ -12,6 +12,8 @@ use App\Support\EmbudoCasos;
 use App\Support\BitacoraIncidencias;
 use App\Exports\EstadisticasSolicitudesExport;
 use App\Exports\EstadisticasTurnosExport;
+use App\Exports\CasosExcepcionExport;
+use App\Support\ReporteExcepcion;
 use App\Support\EstadisticasSolicitudes;
 use App\Support\EstadisticasExcepcion;
 use App\Support\EstadisticasTurnos;
@@ -293,6 +295,38 @@ class EstadisticasController extends Controller
             fputcsv($out, array_merge(['Total', ''], array_map(fn ($m) => array_sum(array_map(fn ($f) => $f['meses'][$m] ?? 0, $datos['filas'])), array_keys($datos['meses'])), [$datos['total']]));
             fclose($out);
         }, $nombre, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Reporte completo de casos de excepción del periodo y la sede de la
+     * pantalla, agrupado por día, semana, mes o año: PDF, Excel o imagen
+     * (App\Support\ReporteExcepcion).
+     */
+    public function excepcionesDescargar(Request $request)
+    {
+        $formato = $request->validate(['formato' => ['required', Rule::in(ReporteExcepcion::FORMATOS)]])['formato'];
+        $datos   = ReporteExcepcion::armar(ReporteExcepcion::filtros($request), $request->user()->name);
+
+        return match ($formato) {
+            'xlsx' => Excel::download(new CasosExcepcionExport($datos), $datos['archivo'].'.xlsx'),
+            'pdf'  => Pdf::loadView('estadisticas.excepciones.pdf', $datos)
+                ->setPaper('letter', 'landscape')
+                ->setOption('isPhpEnabled', true)
+                ->download($datos['archivo'].'.pdf'),
+            'png'  => view('estadisticas.excepciones.imagen', $datos),
+        };
+    }
+
+    /**
+     * "Descargar reportes" del Panel estadístico → Casos de excepción: los
+     * datos (resumen y lista de casos) en Excel, con el periodo y la sede del
+     * formulario (fecha_inicial, fecha_final, sede; "Todos" = todas).
+     */
+    public function excepcionesDatos(Request $request)
+    {
+        $datos = ReporteExcepcion::armar(ReporteExcepcion::filtros($request), $request->user()->name);
+
+        return Excel::download(new CasosExcepcionExport($datos, true), $datos['archivo'].' (datos).xlsx');
     }
 
     /** @return array{0: array, 1: array, 2: ?string} */
