@@ -11,6 +11,9 @@ class SimeetReservaController extends Controller
 {
     private const DURACION = 86400; // 24h: tope de validez que le informamos a Prosody.
 
+    // Jitsi reenvía el campo "message" de una respuesta 4xx al usuario.
+    private const MSG_NO_DISPONIBLE = 'La Reunión a la que estás intentando acceder no existe, verifica la dirección URL.';
+
     /** Compara el secreto de la URL con el configurado. */
     private function secretoOk(string $secret): bool
     {
@@ -47,7 +50,7 @@ class SimeetReservaController extends Controller
         $reunion = Reunion::where('slug', $slug)->first();
 
         if (! $reunion || ! $reunion->autorizada) {
-            return response()->json(['error' => 'Reunión no autorizada'], 403);
+            return response()->json(['message' => self::MSG_NO_DISPONIBLE], 403);
         }
 
         if ($reunion->estado === 'programada') {
@@ -70,7 +73,7 @@ class SimeetReservaController extends Controller
         $reunion = Reunion::find((int) $id);
 
         if (! $reunion || ! $reunion->autorizada) {
-            return response()->json(['error' => 'Reunión no autorizada'], 403);
+            return response()->json(['message' => self::MSG_NO_DISPONIBLE], 403);
         }
 
         return response()->json($this->cuerpo($reunion));

@@ -20,6 +20,22 @@
     .rm-link { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:#496163; word-break:break-all; }
     .rm-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#2e9e5b; margin-right:6px; vertical-align:middle; }
     .card-title-ccl { color:#496163; font-weight:600; }
+
+    /* Toast "Enlace copiado": baja desde arriba y se oculta solo */
+    .rm-toast {
+        position: fixed; top: 0; left: 50%;
+        transform: translate(-50%, -140%);
+        background: #496163; color: #fff;
+        padding: 11px 20px; border-radius: 0 0 14px 14px;
+        font-size: 14px; font-weight: 600;
+        box-shadow: 0 8px 22px rgba(0,0,0,.20);
+        z-index: 2000; opacity: 0;
+        display: flex; align-items: center; gap: 8px;
+        transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s ease;
+    }
+    .rm-toast.visible { transform: translate(-50%, 0); opacity: 1; }
+    .rm-copiado { color: #2e9e5b !important; border-color: #2e9e5b !important; }
+    @media (prefers-reduced-motion: reduce) { .rm-toast { transition: opacity .2s ease; } }
 </style>
 @endsection
 
@@ -61,7 +77,7 @@
                 <div class="mb-2"><strong>Enlace de la reunión:</strong></div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <span class="rm-link">{{ session('nuevo_link') }}</span>
-                    <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ session('nuevo_link') }}')">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ session('nuevo_link') }}', this)">
                         <i class="bi bi-clipboard"></i> Copiar
                     </button>
                 </div>
@@ -115,7 +131,7 @@
                                     <td class="text-center rm-pico">{{ $r->pico }}</td>
                                     <td class="text-center rm-tiempo">—</td>
                                     <td class="text-end">
-                                        <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ $r->url }}')">
+                                        <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ $r->url }}', this)">
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </td>
@@ -143,7 +159,7 @@
                                     <td><span class="rm-link">{{ $r->url }}</span></td>
                                     <td class="small text-muted">{{ optional($r->creador)->name ?? '—' }}<br>{{ $r->created_at->format('d/m/Y H:i') }}</td>
                                     <td class="text-end text-nowrap">
-                                        <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ $r->url }}')">
+                                        <button class="btn btn-sm btn-outline-secondary" onclick="rmCopiar('{{ $r->url }}', this)">
                                             <i class="bi bi-clipboard"></i> Copiar
                                         </button>
                                         <form method="POST" action="{{ route('reuniones.baja', $r->id) }}" class="d-inline" onsubmit="return rmBaja(event, this)">
@@ -194,10 +210,39 @@
 
 @section('page_js')
 <script>
-function rmCopiar(txt) {
+function rmToast(msg) {
+    let t = document.getElementById('rm-toast');
+    if (!t) {
+        t = document.createElement('div');
+        t.id = 'rm-toast';
+        t.className = 'rm-toast';
+        document.body.appendChild(t);
+    }
+    t.innerHTML = '<i class="bi bi-check-circle-fill"></i> ' + msg;
+    t.classList.remove('visible');
+    void t.offsetWidth;            // reinicia la animacion si se copia seguido
+    t.classList.add('visible');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('visible'), 2000);
+}
+
+function rmCopiar(txt, btn) {
     navigator.clipboard.writeText(txt).then(() => {
-        Swal.fire({ toast:true, position:'top-end', icon:'success', title:'Enlace copiado',
-                    showConfirmButton:false, timer:1600 });
+        rmToast('Enlace copiado');
+        if (btn) {
+            const prev = btn.innerHTML;
+            const soloIcono = btn.textContent.trim() === '';
+            btn.classList.add('rm-copiado');
+            btn.disabled = true;
+            btn.innerHTML = soloIcono
+                ? '<i class="bi bi-check-lg"></i>'
+                : '<i class="bi bi-check-lg"></i> Copiado';
+            setTimeout(() => {
+                btn.innerHTML = prev;
+                btn.classList.remove('rm-copiado');
+                btn.disabled = false;
+            }, 2000);
+        }
     });
 }
 
