@@ -39,18 +39,27 @@
         .ex-migas:hover { color: var(--tn-verde); }
         .ex-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 14px; }
         .ex-ayuda-f { margin: 8px 0 0; font-size: 12px; color: var(--tn-tenue); }
-        .ex-descarga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; }
+        .ex-descarga { display: grid; gap: 14px; }
+        .ex-descarga__campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+        .ex-descarga__campos label { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--tn-suave); margin-bottom: 4px; }
+        .ex-descarga__campos .form-control { width: 150px; }
+        .ex-descarga__campos .form-select { width: auto; min-width: 170px; }
+        .ex-descarga__error { margin: 0; font-size: 12.5px; font-weight: 600; color: #B42318; }
+        .ex-fmt.is-apagado { opacity: .45; pointer-events: none; }
         .ex-descarga__txt { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 340px; min-width: 0; }
         .ex-descarga__txt b { display: block; color: var(--tn-tinta); font-size: 15px; }
         .ex-descarga__txt span:not(.ex-descarga__icono) { font-size: 12.5px; color: var(--tn-tenue); }
         .ex-descarga__icono { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--tn-fondo); color: var(--tn-verde); font-size: 19px; }
         .ex-descarga__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-        .ex-descarga__acciones .form-select { width: auto; min-width: 190px; }
         .ex-fmt { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid; }
         .btn.ex-fmt--pdf { color: #8C1D40; border-color: #E8C6D2; } .btn.ex-fmt--pdf:hover { background: #F6E4EA; color: #8C1D40; }
         .btn.ex-fmt--xlsx { color: #1E7B3C; border-color: #BFE0CA; } .btn.ex-fmt--xlsx:hover { background: #E5F3EA; color: #1E7B3C; }
         .btn.ex-fmt--png { color: #496163; border-color: #C9D5D5; } .btn.ex-fmt--png:hover { background: #EEF2F2; color: #354647; }
-        @media (max-width: 576px) { .ex-descarga__acciones, .ex-descarga__acciones .form-select, .ex-fmt { width: 100%; justify-content: center; } }
+        @media (max-width: 576px) {
+            .ex-descarga__campos > div { flex: 1 1 100%; }
+            .ex-descarga__campos .form-control, .ex-descarga__campos .form-select { width: 100%; }
+            .ex-descarga__acciones, .ex-fmt { width: 100%; justify-content: center; }
+        }
         .ex-filtros label, .ex-etq { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--tn-suave); margin-bottom: 5px; }
         .ex-filtros .form-control, .ex-filtros .form-select { min-width: 150px; }
         .ex-atajos { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -149,30 +158,43 @@
                 <p class="ex-ayuda-f">Para un solo día pon la misma fecha en «Desde» y «Hasta».</p>
             </form>
 
-            {{-- Descargar el reporte completo del periodo y la sede elegidos. --}}
-            <div class="tn-tarjeta ex-descarga">
+            {{-- Descargar el reporte completo: su propio periodo, sede y agrupación (por omisión, los de la pantalla). --}}
+            <div class="tn-tarjeta ex-descarga" id="exDescarga" data-url="{{ route('estadisticas.excepciones.descargar') }}">
                 <div class="ex-descarga__txt">
                     <span class="ex-descarga__icono"><i class="bi bi-file-earmark-arrow-down"></i></span>
                     <div>
                         <b>Descargar el reporte completo</b>
-                        <span>{{ $textoPeriodo }} · {{ $filtros['sede'] ?? 'Todas las sedes' }}: cifras, gráficas, por motivo, por sede, perfil de los atendidos y la lista de casos.</span>
+                        <span id="exDescargaTexto">{{ $textoPeriodo }} · {{ $filtros['sede'] ?? 'Todas las sedes' }}: cifras, gráficas, por motivo, por sede, perfil de los atendidos y la lista de casos.</span>
                     </div>
                 </div>
-                <form class="ex-descarga__acciones" method="GET" action="{{ route('estadisticas.excepciones') }}" id="exAgrupar">
-                    <input type="hidden" name="desde" value="{{ $filtros['desde'] }}">
-                    <input type="hidden" name="hasta" value="{{ $filtros['hasta'] }}">
-                    @if (! empty($filtros['sede']))<input type="hidden" name="sede" value="{{ $filtros['sede'] }}">@endif
-                    <label for="exAgruparSel" class="visually-hidden">Agrupar el reporte</label>
-                    <select id="exAgruparSel" name="agrupar" class="form-select form-select-sm ex-auto" title="Cómo se desglosa el periodo en el reporte">
-                        <option value="">Automático ({{ mb_strtolower($agruparAuto) }})</option>
-                        @foreach (\App\Support\ReporteExcepcion::AGRUPAR as $clave => $texto)
-                            <option value="{{ $clave }}" @selected($agruparRep === $clave)>{{ $texto }}</option>
-                        @endforeach
-                    </select>
-                    <a class="btn btn-sm ex-fmt ex-fmt--pdf" href="{{ $descargar('pdf') }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
-                    <a class="btn btn-sm ex-fmt ex-fmt--xlsx" href="{{ $descargar('xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
-                    <a class="btn btn-sm ex-fmt ex-fmt--png" href="{{ $descargar('png') }}" target="_blank" rel="noopener"><i class="bi bi-image"></i> Imagen</a>
-                </form>
+                <div class="ex-descarga__campos">
+                    <div><label for="exRepDesde">Desde</label><input type="date" id="exRepDesde" class="form-control form-control-sm" value="{{ $filtros['desde'] }}"></div>
+                    <div><label for="exRepHasta">Hasta</label><input type="date" id="exRepHasta" class="form-control form-control-sm" value="{{ $filtros['hasta'] }}"></div>
+                    <div>
+                        <label for="exRepSede">Sede</label>
+                        <select id="exRepSede" class="form-select form-select-sm">
+                            <option value="">Todas las sedes</option>
+                            @foreach (\App\Support\CasosExcepcion::SEDES as $s)
+                                <option value="{{ $s }}" @selected(($filtros['sede'] ?? '') === $s)>{{ $s }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="exRepAgrupar">Desglose</label>
+                        <select id="exRepAgrupar" class="form-select form-select-sm">
+                            <option value="" id="exRepAuto">Automático ({{ mb_strtolower($agruparAuto) }})</option>
+                            @foreach (\App\Support\ReporteExcepcion::AGRUPAR as $clave => $texto)
+                                <option value="{{ $clave }}" @selected($agruparRep === $clave)>{{ $texto }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="ex-descarga__acciones">
+                        <a class="btn btn-sm ex-fmt ex-fmt--pdf" data-formato="pdf" href="{{ $descargar('pdf') }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+                        <a class="btn btn-sm ex-fmt ex-fmt--xlsx" data-formato="xlsx" href="{{ $descargar('xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+                        <a class="btn btn-sm ex-fmt ex-fmt--png" data-formato="png" href="{{ $descargar('png') }}" target="_blank" rel="noopener"><i class="bi bi-image"></i> Imagen</a>
+                    </div>
+                </div>
+                <p class="ex-descarga__error" id="exRepError" hidden>La fecha «Desde» no puede ser posterior a «Hasta».</p>
             </div>
 
             {{-- Cifras --}}
@@ -377,6 +399,43 @@
 @section('scripts')
     <script>
         document.querySelectorAll('.ex-auto').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
+
+        // Descarga del reporte: el texto y los enlaces siguen al periodo, la sede y el desglose elegidos.
+        (function () {
+            var caja = document.getElementById('exDescarga');
+            if (!caja) { return; }
+            var desde = document.getElementById('exRepDesde'), hasta = document.getElementById('exRepHasta');
+            var sede = document.getElementById('exRepSede'), agrupar = document.getElementById('exRepAgrupar');
+            var auto = document.getElementById('exRepAuto'), texto = document.getElementById('exDescargaTexto');
+            var error = document.getElementById('exRepError'), botones = caja.querySelectorAll('[data-formato]');
+            var NOMBRES = { dia: 'por día', semana: 'por semana', mes: 'por mes', anio: 'por año' };
+            var fmt = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+            function fecha(v) { var p = v.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+            function corta(v) { return fmt.format(fecha(v)); }
+            // La misma regla que ReporteExcepcion::agruparPara.
+            function agruparPara(d, h) {
+                var dias = Math.round((fecha(h) - fecha(d)) / 86400000) + 1;
+                return dias <= 31 ? 'dia' : (dias <= 120 ? 'semana' : (dias <= 730 ? 'mes' : 'anio'));
+            }
+            function pintar() {
+                var d = desde.value, h = hasta.value;
+                var valido = !!d && !!h && d <= h;
+                error.hidden = valido || !d || !h;
+                botones.forEach(function (b) { b.classList.toggle('is-apagado', !valido); b.setAttribute('aria-disabled', String(!valido)); });
+                if (!valido) { return; }
+                auto.textContent = 'Automático (' + NOMBRES[agruparPara(d, h)] + ')';
+                texto.textContent = (d === h ? corta(d) : corta(d) + ' – ' + corta(h)) + ' · ' + (sede.value || 'Todas las sedes') +
+                    ': cifras, gráficas, por motivo, por sede, perfil de los atendidos y la lista de casos.';
+                botones.forEach(function (b) {
+                    var p = new URLSearchParams({ formato: b.dataset.formato, desde: d, hasta: h });
+                    if (sede.value) { p.set('sede', sede.value); }
+                    if (agrupar.value) { p.set('agrupar', agrupar.value); }
+                    b.href = caja.dataset.url + '?' + p.toString();
+                });
+            }
+            [desde, hasta, sede, agrupar].forEach(function (el) { el.addEventListener('input', pintar); el.addEventListener('change', pintar); });
+            pintar();
+        })();
     </script>
     @if ($hayGrafica)
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
