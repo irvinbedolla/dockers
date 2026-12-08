@@ -9700,20 +9700,10 @@ class SeerController extends Controller
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
 
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-
-        /*$audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->first();*/
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
-        $citados = SeerCitados::where("id_solicitud", $solicitud->id)->where('tipo_notificacion', '!=', 'Multa')->get();
+        // La audiencia consultada (?audiencia_id=) o la última de la solicitud, y solo sus citados
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, request()->query('audiencia_id'));
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
+        $citados = $this->citadosNoConciliacion($solicitud->id, $audiencia)->get();
         $html = '<html>
             <head>
                 <meta charset="utf-8">
@@ -19566,13 +19556,43 @@ class SeerController extends Controller
         return back()->with('success', 'Citado agregado correctamente, puedes agregar otro o continuar.');
     }
     public function mostrar_noConciliacion($id) {
-        $citados = SeerCitados::select('id','nombre','primer_apellido','segundo_apellido')->where('tipo_notificacion', '!=', 'Multa')->where('id_solicitud', $id)->get();
+        $audiencia = $this->audienciaNoConciliacion($id, request()->query('audiencia_id'));
+        $citados = $this->citadosNoConciliacion($id, $audiencia)
+            ->select('id','nombre','primer_apellido','segundo_apellido')
+            ->get();
 
-        if ($citados->isEmpty()) {
-            return redirect()->back()->with('error', 'No hay constancias para esta solicitud.');
-        }
+        // Petición AJAX del modal: sin citados devuelve la lista vacía ("No hay registros disponibles.")
         return response()->json($citados);
     }
+
+    private function audienciaNoConciliacion($idSolicitud, $audienciaId = null): ?Audiencias
+    {
+        if ($audienciaId) {
+            $audiencia = Audiencias::where('id_solicitud', $idSolicitud)->where('id', $audienciaId)->first();
+            if ($audiencia) {
+                return $audiencia;
+            }
+        }
+
+        return Audiencias::where('id_solicitud', $idSolicitud)
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+    }
+
+    private function citadosNoConciliacion($idSolicitud, ?Audiencias $audiencia)
+    {
+        $query = SeerCitados::where('id_solicitud', $idSolicitud)
+            ->where('tipo_notificacion', '!=', 'Multa');
+
+        $tieneAudienciaId = SeerCitados::where('id_solicitud', $idSolicitud)->whereNotNull('audiencia_id')->exists();
+        if ($audiencia && $tieneAudienciaId) {
+            $query->where('audiencia_id', $audiencia->id);
+        }
+
+        return $query;
+    }
+
     // Genera de manera individual las constancias de no conciliación para cada citado
     public function VerPDFNoConciliacionIndividual($id_citado) {
         $citado = SeerCitados::find($id_citado);
@@ -19580,15 +19600,8 @@ class SeerController extends Controller
         $solicitante = SeerPerGeneral::join("seer_solicitante", "seer_solicitante.id_solicitud", "=", "seer_general.id")
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, $citado->audiencia_id);
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
         $municipio = Municipios::find($citado->municipio_citado);
         $municipioEmpresa = $municipio ? $municipio->nombre : 'No definido';
         $estado = Estados::find($citado->estado_citado);

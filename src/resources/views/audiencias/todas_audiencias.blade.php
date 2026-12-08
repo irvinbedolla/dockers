@@ -369,8 +369,8 @@
                                                                     @elseif($estatus == "Reagendada" || $estatus == "No conciliacion reagendada")
                                                                         <li><a class="dropdown-item" href="{{ route('PDFnotificacion_solicitante', $audiencia->id_solicitud) }}" target="_blank">Notificación al solicitante</a></li>
                                                                     @elseif($estatus == "No conciliacion")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFno_conciliacion', $audiencia->id_solicitud) }}" target="_blank">Constancias de no conciliación (En un solo archivo)</a></li>
-                                                                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#noConciliacion" data-id="{{ $audiencia->id_solicitud }}">Constancias de no conciliación</button></li>
+                                                                        <li><a class="dropdown-item" href="{{ route('PDFno_conciliacion', $audiencia->id_solicitud) . '?audiencia_id=' . $audiencia->id }}" target="_blank">Constancias de no conciliación (En un solo archivo)</a></li>
+                                                                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#noConciliacion" data-id="{{ $audiencia->id_solicitud }}" data-audiencia-id="{{ $audiencia->id }}">Constancias de no conciliación</button></li>
                                                                     @elseif($estatus == "Incumplimiento")
                                                                         <li><a class="dropdown-item" href="{{ route('PDFincumplimientoAudiencia', $audiencia->id_solicitud) }}" target="_blank">Constancia de Incumplimiento</a></li>
                                                                     @elseif(in_array($estatus, ['Conciliacion', 'Concluida', 'Reinstalacion']))
@@ -760,8 +760,10 @@
     <script>//Constancias de no conciliación individuales en modal
         $(document).on('click', '[data-bs-target="#noConciliacion"]', function() {
             const idSolicitud = $(this).data('id');
+            const idAudiencia = $(this).data('audiencia-id');
             const tabla = $('#listaNoConciliacion');
-            const urlData = "{{ url('ObtenerConstancias') }}/" + idSolicitud;
+            // Solo los citados de la audiencia consultada (seer_citados.audiencia_id)
+            const urlData = "{{ url('ObtenerConstancias') }}/" + idSolicitud + "?audiencia_id=" + encodeURIComponent(idAudiencia);
 
             // Ruta base para el PDF individual
             const routePdfBase = "{{ route('PDFnoConciliacionIndividual', ['id' => 'XXX']) }}";
