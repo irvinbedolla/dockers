@@ -11,6 +11,7 @@ use App\Http\Controllers\RecepcionController;
 use App\Http\Controllers\AdministracionController;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Api\EstadisticaController;
+use App\Http\Controllers\Api\SimeetReservaController;
 use App\Http\Middleware\VerifyApiKey;
 
 
@@ -94,3 +95,19 @@ Route::prefix('v1')->group(function () {
 Route::prefix('v1/sinotifico')
     ->name('sinotifico.')
     ->group(base_path('routes/sinotifico.php'));
+
+/*
+|--------------------------------------------------------------------------
+| SíMeet — portero (reservation system de Jitsi) y eventos de Prosody
+|--------------------------------------------------------------------------
+| Sin sesión ni CSRF (server-to-server). Se protege con un secreto
+| compartido: en el portero va en la URL; en los eventos, en un header.
+*/
+Route::prefix('meet')
+    ->withoutMiddleware([\Illuminate\Routing\Middleware\ThrottleRequests::class])
+    ->group(function () {
+    Route::post('rsv/{secret}/conference',        [SimeetReservaController::class, 'crear']);
+    Route::get('rsv/{secret}/conference/{id}',    [SimeetReservaController::class, 'ver'])->whereNumber('id');
+    Route::delete('rsv/{secret}/conference/{id}', [SimeetReservaController::class, 'eliminar'])->whereNumber('id');
+    Route::post('evento',                         [SimeetReservaController::class, 'evento']);
+});
