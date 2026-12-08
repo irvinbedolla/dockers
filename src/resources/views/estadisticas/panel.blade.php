@@ -39,12 +39,16 @@
             ['ReporteMunicipio',         'Por municipio',             'reportes_municipios',                ['pdf'],          null],
             ['SeguroSocial',             'Seguro Social',             'reportes_seguro_social',             ['excel'],        null],
             ['CumplimientosGrafica',     'Gráfica de cumplimientos',  'reportes_graficas',                  ['grafica'],      null],
+            // No pasa por mostrar_reporte: lo genera EstadisticasController::excepcionesDatos (6o. elemento: a dónde se envía).
+            ['CasosExcepcion',           'Casos de excepción',        '__excepciones',                      ['excel'],        null, route('estadisticas.excepciones.datos')],
         ],
     ];
 
     $usuario = auth()->user();
     $catalogo = array_filter(array_map(
-        fn ($grupo) => array_values(array_filter($grupo, fn ($r) => $usuario->can($r[2]))),
+        fn ($grupo) => array_values(array_filter($grupo, fn ($r) => $r[2] === '__excepciones'
+            ? \App\Support\CasosExcepcion::estadisticas($usuario)
+            : $usuario->can($r[2]))),
         $catalogo
     ));
 
@@ -175,8 +179,9 @@
                                 <option value="">Elige un reporte…</option>
                                 @foreach ($catalogo as $grupo => $reportes)
                                     <optgroup label="{{ $grupo }}">
-                                        @foreach ($reportes as [$valor, $etiqueta, , $formatos, $filtro])
-                                            <option value="{{ $valor }}" data-formatos="{{ implode(',', $formatos) }}" data-filtro="{{ $filtro }}">{{ $etiqueta }}</option>
+                                        @foreach ($reportes as $rep)
+                                            @php [$valor, $etiqueta, , $formatos, $filtro] = $rep; @endphp
+                                            <option value="{{ $valor }}" data-formatos="{{ implode(',', $formatos) }}" data-filtro="{{ $filtro }}" @if (! empty($rep[5])) data-accion="{{ $rep[5] }}" @endif>{{ $etiqueta }}</option>
                                         @endforeach
                                     </optgroup>
                                 @endforeach
@@ -462,6 +467,14 @@
         });
 
         tipo.addEventListener('change', alCambiarTipo);
+
+        // Casos de excepción no lo arma mostrar_reporte: se envía a su propia ruta.
+        var accionOriginal = form.getAttribute('action');
+        function destino() {
+            var opcion = tipo.options[tipo.selectedIndex];
+            form.setAttribute('action', opcion && opcion.dataset.accion ? opcion.dataset.accion : accionOriginal);
+        }
+        tipo.addEventListener('change', destino);
 
         form.addEventListener('submit', function (e) {
             var error = !tipo.value ? 'Elige un reporte.'

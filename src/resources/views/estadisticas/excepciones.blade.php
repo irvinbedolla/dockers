@@ -11,12 +11,20 @@
     $periodos = [
         'Hoy'         => [$hoyC->toDateString(), $hoyC->toDateString()],
         'Esta semana' => [$hoyC->copy()->startOfWeek()->toDateString(), $hoyC->copy()->endOfWeek()->toDateString()],
+        'Semana pasada' => [$hoyC->copy()->subWeek()->startOfWeek()->toDateString(), $hoyC->copy()->subWeek()->endOfWeek()->toDateString()],
         'Este mes'    => [$hoyC->copy()->startOfMonth()->toDateString(), $hoyC->copy()->endOfMonth()->toDateString()],
         'Mes pasado'  => [$hoyC->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(), $hoyC->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],
         'Este año'    => [$hoyC->copy()->startOfYear()->toDateString(), $hoyC->copy()->endOfYear()->toDateString()],
+        'Año pasado'  => [$hoyC->copy()->subYear()->startOfYear()->toDateString(), $hoyC->copy()->subYear()->endOfYear()->toDateString()],
     ];
+    // Descarga del reporte completo (App\Support\ReporteExcepcion): el mismo periodo y sede, agrupado como se elija.
+    $agruparRep = array_key_exists(request('agrupar'), \App\Support\ReporteExcepcion::AGRUPAR) ? request('agrupar') : '';
+    $descargar = fn (string $formato) => route('estadisticas.excepciones.descargar', array_filter([
+        'formato' => $formato, 'desde' => $filtros['desde'], 'hasta' => $filtros['hasta'], 'sede' => $filtros['sede'] ?? null, 'agrupar' => $agruparRep ?: null,
+    ]));
+    $agruparAuto = \App\Support\ReporteExcepcion::AGRUPAR[\App\Support\ReporteExcepcion::agruparPara($filtros['desde'], $filtros['hasta'])];
     $desde = $filtros['desde']; $hasta = $filtros['hasta'];
-    $url = fn (array $c) => route('estadisticas.excepciones', array_filter(array_merge(['desde' => $desde, 'hasta' => $hasta, 'sede' => $filtros['sede'] ?? null], $c)));
+    $url = fn (array $c) => route('estadisticas.excepciones', array_filter(array_merge(['desde' => $desde, 'hasta' => $hasta, 'sede' => $filtros['sede'] ?? null, 'agrupar' => request('agrupar')], $c)));
     $corta = fn ($f) => \Illuminate\Support\Carbon::parse($f)->locale('es')->isoFormat('D MMM YYYY');
     $textoPeriodo = $desde === $hasta ? $corta($desde) : $corta($desde).' – '.$corta($hasta);
     $pct = fn ($v) => $v === null ? '—' : rtrim(rtrim(number_format($v, 1), '0'), '.').'%';
@@ -30,6 +38,19 @@
         .ex-migas { font-size: 12.5px; color: var(--tn-tenue); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
         .ex-migas:hover { color: var(--tn-verde); }
         .ex-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 14px; }
+        .ex-ayuda-f { margin: 8px 0 0; font-size: 12px; color: var(--tn-tenue); }
+        .ex-descarga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; }
+        .ex-descarga__txt { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 340px; min-width: 0; }
+        .ex-descarga__txt b { display: block; color: var(--tn-tinta); font-size: 15px; }
+        .ex-descarga__txt span:not(.ex-descarga__icono) { font-size: 12.5px; color: var(--tn-tenue); }
+        .ex-descarga__icono { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--tn-fondo); color: var(--tn-verde); font-size: 19px; }
+        .ex-descarga__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+        .ex-descarga__acciones .form-select { width: auto; min-width: 190px; }
+        .ex-fmt { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid; }
+        .btn.ex-fmt--pdf { color: #8C1D40; border-color: #E8C6D2; } .btn.ex-fmt--pdf:hover { background: #F6E4EA; color: #8C1D40; }
+        .btn.ex-fmt--xlsx { color: #1E7B3C; border-color: #BFE0CA; } .btn.ex-fmt--xlsx:hover { background: #E5F3EA; color: #1E7B3C; }
+        .btn.ex-fmt--png { color: #496163; border-color: #C9D5D5; } .btn.ex-fmt--png:hover { background: #EEF2F2; color: #354647; }
+        @media (max-width: 576px) { .ex-descarga__acciones, .ex-descarga__acciones .form-select, .ex-fmt { width: 100%; justify-content: center; } }
         .ex-filtros label, .ex-etq { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--tn-suave); margin-bottom: 5px; }
         .ex-filtros .form-control, .ex-filtros .form-select { min-width: 150px; }
         .ex-atajos { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -122,9 +143,37 @@
                             @endforeach
                         </select>
                     </div>
+                    @if (request('agrupar'))<input type="hidden" name="agrupar" value="{{ request('agrupar') }}">@endif
                     <div><button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> Aplicar</button></div>
                 </div>
+                <p class="ex-ayuda-f">Para un solo día pon la misma fecha en «Desde» y «Hasta».</p>
             </form>
+
+            {{-- Descargar el reporte completo del periodo y la sede elegidos. --}}
+            <div class="tn-tarjeta ex-descarga">
+                <div class="ex-descarga__txt">
+                    <span class="ex-descarga__icono"><i class="bi bi-file-earmark-arrow-down"></i></span>
+                    <div>
+                        <b>Descargar el reporte completo</b>
+                        <span>{{ $textoPeriodo }} · {{ $filtros['sede'] ?? 'Todas las sedes' }}: cifras, gráficas, por motivo, por sede, perfil de los atendidos y la lista de casos.</span>
+                    </div>
+                </div>
+                <form class="ex-descarga__acciones" method="GET" action="{{ route('estadisticas.excepciones') }}" id="exAgrupar">
+                    <input type="hidden" name="desde" value="{{ $filtros['desde'] }}">
+                    <input type="hidden" name="hasta" value="{{ $filtros['hasta'] }}">
+                    @if (! empty($filtros['sede']))<input type="hidden" name="sede" value="{{ $filtros['sede'] }}">@endif
+                    <label for="exAgruparSel" class="visually-hidden">Agrupar el reporte</label>
+                    <select id="exAgruparSel" name="agrupar" class="form-select form-select-sm ex-auto" title="Cómo se desglosa el periodo en el reporte">
+                        <option value="">Automático ({{ mb_strtolower($agruparAuto) }})</option>
+                        @foreach (\App\Support\ReporteExcepcion::AGRUPAR as $clave => $texto)
+                            <option value="{{ $clave }}" @selected($agruparRep === $clave)>{{ $texto }}</option>
+                        @endforeach
+                    </select>
+                    <a class="btn btn-sm ex-fmt ex-fmt--pdf" href="{{ $descargar('pdf') }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+                    <a class="btn btn-sm ex-fmt ex-fmt--xlsx" href="{{ $descargar('xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+                    <a class="btn btn-sm ex-fmt ex-fmt--png" href="{{ $descargar('png') }}" target="_blank" rel="noopener"><i class="bi bi-image"></i> Imagen</a>
+                </form>
+            </div>
 
             {{-- Cifras --}}
             <div class="tn-tarjeta ex-bloque">
@@ -327,7 +376,7 @@
 
 @section('scripts')
     <script>
-        document.querySelectorAll('#exFiltros .ex-auto').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
+        document.querySelectorAll('.ex-auto').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
     </script>
     @if ($hayGrafica)
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>

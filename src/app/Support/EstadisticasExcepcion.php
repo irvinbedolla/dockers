@@ -46,7 +46,7 @@ class EstadisticasExcepcion
             ->when($sede, fn ($q) => $q->where('x.delegacion', $sede));
     }
 
-    private static function citasDetectadas(array $rango, ?string $sede): Builder
+    public static function citasDetectadas(array $rango, ?string $sede): Builder
     {
         return CasosExcepcion::citas()
             ->whereBetween('r.fecha', $rango)
@@ -54,7 +54,7 @@ class EstadisticasExcepcion
     }
 
     /** Solicitudes marcadas que no vienen de una cita de excepción (para no contarlas dos veces). */
-    private static function solicitudesDetectadas(array $rango, ?string $sede): Builder
+    public static function solicitudesDetectadas(array $rango, ?string $sede): Builder
     {
         return CasosExcepcion::solicitudes()
             ->whereBetween('g.fecha', $rango)
@@ -69,7 +69,7 @@ class EstadisticasExcepcion
      * Mi módulo (FormatoExcepcion::enviarDesdeModulo); si no, su origen
      * (recepción la marcó al agendar en línea o en ventanilla).
      */
-    private static function viaSql(): string
+    public static function viaSql(): string
     {
         return CasosExcepcion::conEnvio()
             ? "CASE WHEN EXISTS (SELECT 1 FROM seer_casos_excepcion xe WHERE xe.id_turno = r.id AND xe.enviado_por IS NOT NULL) THEN 'modulo' ELSE r.origen END"
@@ -295,7 +295,7 @@ class EstadisticasExcepcion
         return ['meses' => $meses, 'filas' => $filas, 'total' => array_sum(array_column($filas, 'total'))];
     }
 
-    private static function claveMotivo(object $c): string
+    public static function claveMotivo(object $c): string
     {
         $formato = $c->motivo_formato ?? null;
         if ($formato === 'otro') {

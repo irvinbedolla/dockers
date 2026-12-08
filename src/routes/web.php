@@ -323,6 +323,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(CasosExcepcionAcceso::class.':estadisticas');
     Route::get('/estadisticas/excepciones/motivos.csv', [EstadisticasController::class, 'excepcionesMotivosCsv'])->name('estadisticas.excepciones.motivos')
         ->middleware(CasosExcepcionAcceso::class.':estadisticas');
+    // Reporte completo en PDF, Excel o imagen (App\Support\ReporteExcepcion).
+    Route::get('/estadisticas/excepciones/descargar',   [EstadisticasController::class, 'excepcionesDescargar'])->name('estadisticas.excepciones.descargar')
+        ->middleware(CasosExcepcionAcceso::class.':estadisticas');
+    // Los datos (lista de casos) en Excel desde "Descargar reportes" del panel.
+    Route::post('/estadisticas/excepciones/datos',      [EstadisticasController::class, 'excepcionesDatos'])->name('estadisticas.excepciones.datos')
+        ->middleware(CasosExcepcionAcceso::class.':estadisticas');
     // Panel Común de entrada
     Route::get('/agenda',                               [DashboardController::class, 'index'])->name('agenda');
     // Descarga la agenda del rango visible del calendario, una hoja por
