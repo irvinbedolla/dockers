@@ -5487,9 +5487,8 @@ class SeerController extends Controller
             SeerSolicitante::where('id_solicitud', $data["id"])->update(['calle3' => $data["calle3_solicitante"] ]);
         }
 
-        //Citados
-        \App\Support\CitadosBorrados::registrar((int) $data["id"], \App\Support\CitadosBorrados::marcadosDe((int) $data["id"]), 'Corrección de solicitud');
-        SeerCitados::where('id_solicitud',$data["id"])->delete();
+        //Citados: se actualizan por id (SincronizarCitados); sólo se borran los marcados con "Eliminar".
+        $filasCitados = [];
         $cont = count($data["colonia_citado"]);
         for($i = 0; $i < $cont; $i++) {
 
@@ -5545,8 +5544,9 @@ class SeerController extends Controller
             if(isset($data["calle2"])){
                 SeerSolicitante::where('id_solicitud', $data["id"])->update(['calle2' => $data["calle2_citado"] ]);
             }
-            SeerCitados::create($data_insert);
+            $filasCitados[] = $data_insert;
         }
+        \App\Support\SincronizarCitados::sincronizar((int) $data["id"], (array) ($data["id_citado"] ?? []), $filasCitados, 'Corrección de solicitud');
 
         $solActual = SeerSolicitante::where('id_solicitud', $data['id'])->first();
         $curpBase = $data['curp_solicitante'] ?? ($data['curp'] ?? ($solActual->curp ?? ('solicitud_' . $data['id'])));
@@ -5811,11 +5811,9 @@ class SeerController extends Controller
             }
             $delegacion->update($estatusGeneral);
 
-            // 9. Procesamiento y Limpieza de Citados con Bulk Insert optimizado
-            // Los marcados con "Eliminar" no vuelven en el formulario: quedan en el historial.
-            \App\Support\CitadosBorrados::registrar((int) $id_solicitud, \App\Support\CitadosBorrados::marcadosDe((int) $id_solicitud), 'Confirmar solicitud');
-            SeerCitados::where('id_solicitud', $id_solicitud)->delete();
-            
+            // 9. Citados: se actualizan por id (SincronizarCitados), conservando el id y las
+            // columnas que no vienen en el formulario. Sólo se borran los marcados con
+            // "Eliminar", que antes quedan en el historial.
             $citadosInsert = [];
             $coloniasCitados = $request->input('colonia_citado', []);
             $cont = count($coloniasCitados);
@@ -5897,19 +5895,25 @@ class SeerController extends Controller
                     'audiencia_id'        => $audienciaCreated->id,
                     'traductor'           => $traductorVal,
                     'lenguaje'            => $lenguajeVal,
-                    'created_at'          => Carbon::now(),
-                    'updated_at'          => Carbon::now()
                 ];
             }
 
-            SeerCitados::insert($citadosInsert);
+            $citados = \App\Support\SincronizarCitados::sincronizar(
+                (int) $id_solicitud,
+                (array) $request->input('id_citado', []),
+                $citadosInsert,
+                'Confirmar solicitud'
+            );
+
+            // Antes los citados se reinsertaban al confirmar y su created_at quedaba con la
+            // hora de confirmación: Notificaciones ordena por esa fecha (lo recién confirmado
+            // sale arriba). Se conserva ese comportamiento sin cambiarles el id.
+            $ahora = Carbon::now();
+            SeerCitados::whereIn('id', $citados->pluck('id'))->update(['created_at' => $ahora, 'updated_at' => $ahora]);
 
             // 10. GENERACIÓN ÚNICA DEL PDF (Eliminamos el doble renderizado)
             $solicitud   = $delegacion;
             $solicitante = $solActual;
-            $citados = collect($citadosInsert)->map(function($item) {
-                return (object) $item;
-            });
 
             $pdf = \PDF::loadView('PDF/Solicitudes/acuseConfirmacion', compact('id_solicitud','solicitud','solicitante','citados'))
                 ->setPaper('a4', 'portrait')
@@ -11929,8 +11933,8 @@ class SeerController extends Controller
         }
 
 
-        //Citados
-        SeerCitados::where('id_solicitud',$data["id"])->delete();
+        //Citados: se actualizan por id (SincronizarCitados); sólo se borran los marcados con "Eliminar".
+        $filasCitados = [];
         $cont = count($data["colonia_citado"]);
         for($i = 0; $i < $cont; $i++) {
                 $foto1 = $data["imagen_domicilio1"][$i] ?? 'Sin documento';
@@ -11998,8 +12002,9 @@ class SeerController extends Controller
             if(isset($data["rfc"])){
                 $data_insert["rfc"] =  $data["rfc"][$i];
             }
-            SeerCitados::create($data_insert);
+            $filasCitados[] = $data_insert;
         }
+        \App\Support\SincronizarCitados::sincronizar((int) $data["id"], (array) ($data["id_citado"] ?? []), $filasCitados, 'Corrección del solicitante');
             
         //Documentos
         if(isset($data["curp"])){
