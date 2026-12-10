@@ -317,8 +317,8 @@ class HomeController extends Controller
                 $modulo_id = $elegido->id;
                 $id_aux    = $elegido->user_id;
             } else {
-                $modulo = "Departamento de genero e igualdad";
-                $id_aux = 13;
+                $modulo = \App\Support\AsignadorModulos::LUGAR_DEPARTAMENTO_EXCEPCION;
+                $id_aux = \App\Support\AsignadorModulos::USUARIO_DEPARTAMENTO_EXCEPCION;
             }
         }
         else{
