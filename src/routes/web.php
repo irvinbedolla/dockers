@@ -236,6 +236,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // "Enviar a casos de excepción": borrador del formato 685 Ter ligado a la cita (FormatoExcepcion::enviarDesdeModulo).
     Route::post('/mi-modulo/citas/{id}/excepcion',      [App\Http\Controllers\MiModuloController::class, 'enviarExcepcion'])->name('mi_modulo.excepcion')
         ->whereNumber('id')->middleware('throttle:20,1');
+    // "Caso de excepción" → "Retornar al Departamento de Género e Igualdad": la cita pasa a un
+    // módulo de excepción en el primer horario libre de hoy (FormatoExcepcion::pasarAlDepartamento).
+    Route::post('/mi-modulo/citas/{id}/excepcion/departamento', [App\Http\Controllers\MiModuloController::class, 'excepcionAlDepartamento'])
+        ->name('mi_modulo.excepcion.departamento')->whereNumber('id')->middleware('throttle:20,1');
     // Formato 685 Ter en PDF de una cita del módulo que ya está en casos de excepción
     // (el de /excepciones/cita/{id}/formato/pdf, sin abrir la bandeja del departamento).
     Route::get('/mi-modulo/citas/{id}/excepcion/pdf',   [App\Http\Controllers\MiModuloController::class, 'excepcionPdf'])->name('mi_modulo.excepcion.pdf')

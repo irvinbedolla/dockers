@@ -188,6 +188,50 @@
 {{-- "Enviar a casos de excepción" (MiModuloController::enviarExcepcion): lo mínimo para que el departamento siga con el formato 685 Ter. --}}
 @if ($modulo && \App\Support\CasosExcepcion::conEnvio())
     @push('modals')
+        {{-- Antes del formulario: retornar al departamento (MiModuloController::excepcionAlDepartamento) o atender de todos modos. --}}
+        <div class="modal fade" id="mmModalExcOpcion" tabindex="-1" aria-labelledby="mmModalExcOpcionTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="mmModalExcOpcionTitulo"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i> Caso de excepción</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="mmExcOpciones">
+                            <p class="mb-3">¿Qué hacemos con el folio <b id="mmExcOpcionFolio"></b>?</p>
+                            <div class="d-grid gap-2">
+                                <button type="button" class="btn btn-outline-primary text-start p-3" id="mmExcRetornar">
+                                    <span class="fw-bold d-block"><i class="bi bi-arrow-return-right me-1" aria-hidden="true"></i> Retornar al Departamento de Género e Igualdad</span>
+                                    <span class="small d-block">Se busca un horario de caso de excepción de hoy y la cita pasa a quien atiende el módulo de excepción.</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger text-start p-3" id="mmExcAtender">
+                                    <span class="fw-bold d-block"><i class="bi bi-person-check me-1" aria-hidden="true"></i> Atender de todos modos</span>
+                                    <span class="small d-block">Tú sigues con la atención y llenas el formato para el departamento.</span>
+                                </button>
+                            </div>
+                            <p class="small text-muted mt-2 mb-0" id="mmExcRetornarNota" hidden>La atención ya terminó: ya no se puede retornar al departamento.</p>
+                        </div>
+                        <div class="alert alert-warning mb-0" id="mmExcSinHorario" role="alert" hidden>
+                            <p class="fw-bold mb-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i> No hay horario de caso de excepción disponible</p>
+                            <p class="mb-0" id="mmExcSinHorarioTexto"></p>
+                        </div>
+                        <div class="alert alert-success mb-0" id="mmExcNuevoHorario" role="status" hidden>
+                            <p class="fw-bold mb-1"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i> Nuevo horario de hoy</p>
+                            <p class="fs-4 fw-bold mb-1" id="mmExcHorarioHora"></p>
+                            <p class="mb-2" id="mmExcHorarioDonde"></p>
+                            <p class="small mb-0">Indícale a la persona que espere en sala: la atenderá el Departamento de Conciliación, Género e Igualdad y la llamarán en la pantalla. La cita ya salió de tu módulo.</p>
+                        </div>
+                        <div class="text-danger small mt-2" id="mmExcOpcionError" role="alert" hidden></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="mmExcCancelar">Cancelar</button>
+                        <button type="button" class="btn btn-danger" id="mmExcIrFormato" hidden><i class="bi bi-person-check me-1" aria-hidden="true"></i> Atenderlo y llenar el formato</button>
+                        <button type="button" class="btn btn-success" data-bs-dismiss="modal" id="mmExcListo" hidden>Entendido</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="modal fade" id="mmModalExcepcion" tabindex="-1" aria-labelledby="mmModalExcepcionTitulo" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
                 <form class="modal-content" id="mmFormExcepcion" novalidate>
@@ -305,6 +349,7 @@
     var URL_RATIFICACION = @json(route('mi_modulo.ratificacion', ['id' => '__ID__']));
     var URL_EXCEPCION = @json(route('mi_modulo.excepcion', ['id' => '__ID__']));
     var URL_EXCEPCION_PDF = @json(route('mi_modulo.excepcion.pdf', ['id' => '__ID__']));
+    var URL_EXCEPCION_DEPTO = @json(route('mi_modulo.excepcion.departamento', ['id' => '__ID__']));
     var TOKEN = @json(csrf_token());
     var datos = @json($datos);
 
@@ -593,8 +638,8 @@
         document.getElementById('mmExcepcionJefe').hidden = radioExcepcion('conoce_jefe') !== '1';
         document.getElementById('mmExcepcionSituacionOtro').hidden = radioExcepcion('situacion_laboral') !== 'otro';
     }
-    function pedirExcepcion(boton, folio) {
-        citaExcepcion = boton.getAttribute('data-id');
+    function pedirExcepcion(id, folio) {
+        citaExcepcion = id;
         formExcepcion.reset();
         mostrarExtrasExcepcion();
         excepcionError('');
@@ -641,6 +686,86 @@
                 .catch(function () { enviar.disabled = false; excepcionError('Sin conexión; intenta de nuevo.'); });
         });
     }
+    // "Caso de excepción": primero se elige entre retornar al departamento o atender de todos modos.
+    var elModalExcOpcion = document.getElementById('mmModalExcOpcion');
+    var modalExcOpcion = elModalExcOpcion && modalExcepcion ? bootstrap.Modal.getOrCreateInstance(elModalExcOpcion) : null;
+    var excOpcion = { id: null, folio: '', alFormato: false };
+    function excVer(id, visible) { document.getElementById(id).hidden = !visible; }
+    function excOpcionError(texto) {
+        var e = document.getElementById('mmExcOpcionError');
+        e.textContent = texto || '';
+        e.hidden = !texto;
+    }
+    // paso: 'opciones', 'sinHorario' o 'nuevoHorario'.
+    function excPaso(paso) {
+        excVer('mmExcOpciones', paso === 'opciones');
+        excVer('mmExcSinHorario', paso === 'sinHorario');
+        excVer('mmExcNuevoHorario', paso === 'nuevoHorario');
+        excVer('mmExcIrFormato', paso === 'sinHorario');
+        excVer('mmExcListo', paso === 'nuevoHorario');
+        excVer('mmExcCancelar', paso !== 'nuevoHorario');
+    }
+    function elegirExcepcion(id, folio) {
+        var cita = (datos && datos.citas || []).filter(function (c) { return String(c.id) === String(id); })[0];
+        // Ya atendida: sólo se puede llenar el formato.
+        var puedeRetornar = !!cita && vigente(cita);
+        excOpcion = { id: id, folio: folio, alFormato: false };
+        document.getElementById('mmExcOpcionFolio').textContent = folio;
+        document.getElementById('mmExcRetornar').disabled = !puedeRetornar;
+        excVer('mmExcRetornarNota', !puedeRetornar);
+        document.getElementById('mmExcAtender').disabled = false;
+        excOpcionError('');
+        excPaso('opciones');
+        modalExcOpcion.show();
+    }
+    // Cambia al formulario cuando el primer modal termine de cerrarse (dos fondos oscuros se encimarían).
+    function excIrAlFormulario() {
+        excOpcion.alFormato = true;
+        modalExcOpcion.hide();
+    }
+    if (modalExcOpcion) {
+        elModalExcOpcion.addEventListener('hidden.bs.modal', function () {
+            if (excOpcion.alFormato) {
+                excOpcion.alFormato = false;
+                pedirExcepcion(excOpcion.id, excOpcion.folio);
+            }
+        });
+        document.getElementById('mmExcAtender').addEventListener('click', excIrAlFormulario);
+        document.getElementById('mmExcIrFormato').addEventListener('click', excIrAlFormulario);
+        document.getElementById('mmExcRetornar').addEventListener('click', function () {
+            var retornar = this;
+            var atender = document.getElementById('mmExcAtender');
+            retornar.disabled = true;
+            atender.disabled = true;
+            excOpcionError('');
+            fetch(URL_EXCEPCION_DEPTO.replace('__ID__', excOpcion.id), {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': TOKEN, 'X-Requested-With': 'XMLHttpRequest' }
+            })
+                .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j, status: r.status }; }); })
+                .then(function (res) {
+                    retornar.disabled = false;
+                    atender.disabled = false;
+                    if (res.ok && res.j.horario) {
+                        var h = res.j.horario;
+                        document.getElementById('mmExcHorarioHora').textContent = h.hora + (h.hora_fin ? ' – ' + h.hora_fin : '');
+                        document.getElementById('mmExcHorarioDonde').textContent = h.modulo + (h.persona ? ' · la atiende ' + h.persona : '');
+                        excPaso('nuevoHorario');
+                        mensaje(res.j.mensaje || 'Se retornó al departamento.', false, true);
+                        actualizar();
+                        return;
+                    }
+                    if (res.status === 409 && res.j.sinHorario) {
+                        document.getElementById('mmExcSinHorarioTexto').textContent = res.j.message || 'Tienes que atender tú el caso.';
+                        excPaso('sinHorario');
+                        return;
+                    }
+                    if (res.status === 419) { excOpcionError('La sesión expiró; recarga la página.'); return; }
+                    excOpcionError(res.j.message || 'No se pudo retornar al departamento.');
+                })
+                .catch(function () { retornar.disabled = false; atender.disabled = false; excOpcionError('Sin conexión; intenta de nuevo.'); });
+        });
+    }
     // Un solo escuchador: los botones se repintan en cada actualización.
     document.querySelector('.tn .section-body').addEventListener('click', function (e) {
         var boton = e.target.closest('button[data-accion]');
@@ -648,7 +773,8 @@
         var folio = boton.getAttribute('data-folio');
         var accion = boton.getAttribute('data-accion');
         if (accion === 'excepcion') {
-            if (modalExcepcion) { pedirExcepcion(boton, folio); }
+            if (modalExcOpcion) { elegirExcepcion(boton.getAttribute('data-id'), folio); }
+            else if (modalExcepcion) { pedirExcepcion(boton.getAttribute('data-id'), folio); }
         } else if (accion === 'ausente') {
             confirmar('¿No se presentó?', 'El folio ' + folio + ' quedará como expirado y saldrá de la pantalla.', function () { ejecutar(boton); });
         } else if (accion === 'terminar') {
