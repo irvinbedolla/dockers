@@ -286,6 +286,106 @@ class FormatoExcepcion
         throw new \RuntimeException("Hoy ya no queda un horario libre de {$tipo} en {$sede}. Elige «Agendar en otra fecha» o sólo termina la atención.");
     }
 
+    /** Código de la excepción de pasarAlDepartamento() cuando hoy no queda horario de excepción. */
+    public const SIN_HORARIO = 4091;
+
+    /**
+     * Mi módulo → "Caso de excepción" → "Retornar al Departamento de Género e
+     * Igualdad" (lo contrario de reclasificar('hoy')): la cita en atención pasa
+     * a la fila de hoy de un módulo de casos de excepción de su sede, en el
+     * primer horario de caso de excepción que todavía se puede tomar, con cupo
+     * y con alguien libre (horarioExcepcionDeHoy()). Queda marcada como
+     * excepción y en sala, para que la llame quien atiende ese módulo.
+     *
+     * Llamar dentro de una transacción con la cita bloqueada.
+     *
+     * @return array{hora: string, hora_fin: string, modulo: string, persona: ?string}
+     *
+     * @throws \RuntimeException con código SIN_HORARIO si hoy ya no hay horario
+     */
+    public static function pasarAlDepartamento(object $cita): array
+    {
+        $sede = (string) $cita->delegacion;
+
+        // $modulo null: sede sin módulo de excepción, va a la persona del
+        // Departamento con el calendario compartido (como la ventanilla).
+        [$h, $modulo] = self::horarioExcepcionDeHoy($sede, (string) $cita->tipo, (int) $cita->id)
+            ?? throw new \RuntimeException('Hoy ya no hay horario de caso de excepción disponible. Tienes que atender tú el caso.', self::SIN_HORARIO);
+
+        $usuarioId = $modulo ? $modulo->user_id : AsignadorModulos::USUARIO_DEPARTAMENTO_EXCEPCION;
+        $persona   = $modulo ? $modulo->persona : User::find($usuarioId);
+
+        $horaFin = HorarioCitas::horaFin($sede, $cita->tipo, true, $h);
+        $cambios = [
+            'exepcion'       => 'Si',
+            'hora'           => $h,
+            'hora_fin'       => $horaFin,
+            'modulo_id'      => $modulo?->id,
+            'lugar_auxiliar' => $modulo ? $modulo->nombre : AsignadorModulos::LUGAR_DEPARTAMENTO_EXCEPCION,
+            'auxiliar'       => $usuarioId,
+            // Ya está aquí: entra a la fila del módulo de excepción como en sala.
+            'estatus'        => 'confirmada',
+        ];
+        if (FlujoCita::migrado()) {
+            $cambios += ['llamado_at' => null, 'atencion_inicio_at' => null];
+        }
+        if (FlujoCita::conFinAtencion()) {
+            $cambios['atencion_fin_at'] = null;
+        }
+        if (FlujoCita::conSeguimiento()) {
+            $cambios['confirmada_at'] = now();
+        }
+        if (FlujoCita::conTardias()) {
+            $cambios['llego_tarde'] = false;
+        }
+
+        DB::table('recepcion')->where('id', $cita->id)->update($cambios + ['updated_at' => now()]);
+
+        return [
+            'hora'     => substr($h, 0, 5),
+            'hora_fin' => substr($horaFin, 0, 5),
+            'modulo'   => $modulo ? preg_replace('/^m[oó]dulo\b/i', 'Módulo', (string) $modulo->nombre) : 'Departamento de Género e Igualdad',
+            'persona'  => $persona ? \Illuminate\Support\Str::title(mb_strtolower(trim((string) $persona->name))) : null,
+        ];
+    }
+
+    /**
+     * Primer horario de caso de excepción de hoy en la sede (Administración →
+     * Horarios: Caso de excepción) que todavía se puede tomar (el que va
+     * empezando, si no pasaron más de TOLERANCIA_RESERVA minutos), con cupo y
+     * con un módulo de excepción libre. Null si ya no queda ninguno.
+     *
+     * Sede sin módulo de excepción: basta con que quede cupo en el calendario
+     * compartido del Departamento (turnoSlotDisponible lo cuenta así); el
+     * módulo regresa null y la cita va a su persona, como en la ventanilla.
+     *
+     * @return array{0: string, 1: ?\App\Models\Modulo}|null
+     */
+    private static function horarioExcepcionDeHoy(string $sede, string $tipo, int $excepto): ?array
+    {
+        $ahora = now();
+        $dia   = $ahora->toDateString();
+        $recepcion = new \App\Http\Controllers\RecepcionController();
+        $conModulos = AsignadorModulos::hayModulosExcepcion($sede);
+
+        foreach (HorarioCitas::horarios(HorarioCitas::config($sede, null, true)) as $h) {
+            if (Carbon::parse($dia.' '.$h)->addMinutes(HorarioCitas::TOLERANCIA_RESERVA)->lt($ahora)) {
+                continue;
+            }
+            if (! $recepcion->turnoSlotDisponible($sede, $tipo, $dia, $h, 'Si')) {
+                continue;
+            }
+            if (! $conModulos) {
+                return [$h, null];
+            }
+            if ($modulo = AsignadorModulos::elegir($sede, AsignadorModulos::TRAMITE_EXCEPCION, $dia, $h, false, false, $excepto)) {
+                return [$h, $modulo];
+            }
+        }
+
+        return null;
+    }
+
     /** Valores del formato: lo guardado encima de lo prellenado. */
     public static function datos(array $origen): array
     {

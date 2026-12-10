@@ -39,6 +39,15 @@ class AsignadorModulos
     /** Nombres con que se guardaban las citas de excepción antes de los módulos. */
     public const LUGARES_EXCEPCION_ANTERIORES = ['Departamento de genero e igualdad', 'Departamento de Igualdad de Género'];
 
+    /**
+     * Sedes sin módulo de excepción: una sola persona del Departamento atiende
+     * los casos de todas ellas, con un calendario compartido
+     * (HorarioCitas::citasQueOcupan). Su cita va a este lugar y a este usuario.
+     */
+    public const LUGAR_DEPARTAMENTO_EXCEPCION = 'Departamento de genero e igualdad';
+
+    public const USUARIO_DEPARTAMENTO_EXCEPCION = 13;
+
     private static array $excepcionPorSede = [];
 
     private static ?array $idsExcepcion = null;
