@@ -900,6 +900,16 @@ class LlegadasHoy
             return ['nue' => (string) $t->NUE, 'poder' => null];
         }
 
+        return ['nue' => (string) $t->NUE, 'poder' => self::datosPoder($p)];
+    }
+
+    /**
+     * Lo que se muestra de un poder (abogados), sólo para consultar: quién es
+     * el patrón, quién lo representa, su identificación y qué documentos
+     * tiene (sólo si están o no; los archivos no se muestran).
+     */
+    private static function datosPoder(object $p): array
+    {
         $nombre = fn (...$partes) => Str::title(mb_strtolower(trim(preg_replace('/\s+/', ' ', implode(' ', array_filter($partes)))))) ?: null;
         $hay = fn ($archivo) => trim((string) $archivo) !== '' && ! in_array(trim((string) $archivo), self::SIN_ARCHIVO, true);
         $moral = ($p->tipo ?? null) === 'Moral';
@@ -924,43 +934,111 @@ class LlegadasHoy
         $documentos[] = ['nombre' => 'Anexo (documentos complementarios)', 'esta' => $hay($p->anexo_documeto ?? null)];
 
         return [
-            'nue'   => (string) $t->NUE,
-            'poder' => [
-                'folio'     => (int) $p->idAbogado,
-                'estatus'   => (string) ($p->estatus ?: 'Pendiente'),
-                'tipo'      => $moral ? 'Persona moral' : 'Persona física',
-                'vigencia'  => $vigencia,
-                'registro'  => ! empty($p->fechaRegistro) ? Carbon::parse($p->fechaRegistro)->format('d/m/Y') : null,
-                'patron'    => [
-                    // La razón social se deja como está (S.A. de C.V. no se lleva bien con mayúsculas iniciales).
-                    'nombre'   => $moral
-                        ? (trim(preg_replace('/\s+/', ' ', implode(' ', array_filter([$p->nombres_patronal ?? null, $p->primer_apellido_patronal ?? null, $p->segundo_apellido_patronal ?? null])))) ?: null)
-                        : $nombre($p->nombres_patronal ?? null, $p->primer_apellido_patronal ?? null, $p->segundo_apellido_patronal ?? null),
-                    'rfc'      => $p->rfc_patronal ?: null,
-                    'curp'     => $moral ? null : ($p->curp_patronal ?: null),
-                    'giro'     => $p->giroComercial ?: null,
-                    'telefono' => $p->telefono_patronal ?: null,
-                    'correo'   => $p->email_patronal ?: null,
-                ],
-                // Quien comparece: el representante o, si no hay, el propio patrón.
-                'comparece' => $conRepresentante ? 'representante' : 'patron',
-                'representante' => $conRepresentante ? [
-                    'nombre'   => $nombre($p->nombre_representante ?? null, $p->primer_apellido_representante ?? null, $p->segundo_apellido_representante ?? null),
-                    'curp'     => $p->curp_representante ?: null,
-                    'telefono' => $p->numero_representante ?: null,
-                    'correo'   => $p->correo_representante ?: null,
-                ] : null,
-                'identificacion' => [
-                    'tipo'   => $p->tipo_identificacion ?: null,
-                    'numero' => $p->num_identificacion ?: null,
-                ],
-                'personeria' => $conRepresentante ? [
-                    'tipo'        => $p->tipo_documento_representante ?: null,
-                    'descripcion' => trim((string) ($p->descipcion_poder ?? '')) ?: null,
-                ] : null,
-                'documentos' => $documentos,
+            'folio'     => (int) $p->idAbogado,
+            'estatus'   => (string) ($p->estatus ?: 'Pendiente'),
+            'tipo'      => $moral ? 'Persona moral' : 'Persona física',
+            'vigencia'  => $vigencia,
+            'registro'  => ! empty($p->fechaRegistro) ? Carbon::parse($p->fechaRegistro)->format('d/m/Y') : null,
+            'patron'    => [
+                // La razón social se deja como está (S.A. de C.V. no se lleva bien con mayúsculas iniciales).
+                'nombre'   => $moral
+                    ? (trim(preg_replace('/\s+/', ' ', implode(' ', array_filter([$p->nombres_patronal ?? null, $p->primer_apellido_patronal ?? null, $p->segundo_apellido_patronal ?? null])))) ?: null)
+                    : $nombre($p->nombres_patronal ?? null, $p->primer_apellido_patronal ?? null, $p->segundo_apellido_patronal ?? null),
+                'rfc'      => $p->rfc_patronal ?: null,
+                'curp'     => $moral ? null : ($p->curp_patronal ?: null),
+                'giro'     => $p->giroComercial ?: null,
+                'telefono' => $p->telefono_patronal ?: null,
+                'correo'   => $p->email_patronal ?: null,
             ],
+            // Quien comparece: el representante o, si no hay, el propio patrón.
+            'comparece' => $conRepresentante ? 'representante' : 'patron',
+            'representante' => $conRepresentante ? [
+                'nombre'   => $nombre($p->nombre_representante ?? null, $p->primer_apellido_representante ?? null, $p->segundo_apellido_representante ?? null),
+                'curp'     => $p->curp_representante ?: null,
+                'telefono' => $p->numero_representante ?: null,
+                'correo'   => $p->correo_representante ?: null,
+            ] : null,
+            'identificacion' => [
+                'tipo'   => $p->tipo_identificacion ?: null,
+                'numero' => $p->num_identificacion ?: null,
+            ],
+            'personeria' => $conRepresentante ? [
+                'tipo'        => $p->tipo_documento_representante ?: null,
+                'descripcion' => trim((string) ($p->descipcion_poder ?? '')) ?: null,
+            ] : null,
+            'documentos' => $documentos,
         ];
+    }
+
+    /** ¿Puede buscar poderes desde Llegadas hoy? Quien ve la pestaña de ratificaciones (la recepción, sobre todo). */
+    public static function puedeBuscarPoderes(?User $usuario): bool
+    {
+        return self::puedeVer($usuario) && array_key_exists('ratificacion', self::tiposPara($usuario));
+    }
+
+    /** Cuántos poderes devuelve la búsqueda. */
+    private const BUSQUEDA_MAX = 20;
+
+    /**
+     * Busca poderes (abogados) por nombre o razón social del patrón, nombre
+     * del representante, RFC o folio. Cada palabra tiene que aparecer en
+     * alguno de esos campos. Sólo los datos para la lista; el detalle sale de
+     * poderPorFolio().
+     */
+    public static function buscarPoderes(string $texto): array
+    {
+        $texto = trim(preg_replace('/\s+/', ' ', $texto));
+        $palabras = array_slice(array_filter(explode(' ', $texto), fn ($w) => mb_strlen($w) >= 2), 0, 6);
+        if (mb_strlen($texto) < 3 || $palabras === []) {
+            return [];
+        }
+        $campos = [
+            'nombres_patronal', 'primer_apellido_patronal', 'segundo_apellido_patronal', 'rfc_patronal',
+            'nombre_representante', 'primer_apellido_representante', 'segundo_apellido_representante',
+        ];
+        $escapar = fn (string $w) => '%'.addcslashes($w, '%_\\').'%';
+
+        $q = DB::table('abogados')->where(function ($q) use ($palabras, $campos, $escapar, $texto) {
+            $q->where(function ($todas) use ($palabras, $campos, $escapar) {
+                foreach ($palabras as $w) {
+                    $todas->where(function ($alguno) use ($w, $campos, $escapar) {
+                        foreach ($campos as $c) {
+                            $alguno->orWhere($c, 'like', $escapar($w));
+                        }
+                    });
+                }
+            });
+            if (ctype_digit($texto)) {
+                $q->orWhere('idAbogado', (int) $texto);
+            }
+        });
+
+        return $q->orderByRaw("CASE WHEN estatus = 'Validado' THEN 0 ELSE 1 END")
+            ->orderByDesc('fechaVigencia')
+            ->orderByDesc('idAbogado')
+            ->limit(self::BUSQUEDA_MAX)
+            ->get()
+            ->map(function ($p) {
+                $d = self::datosPoder($p);
+
+                return [
+                    'folio'         => $d['folio'],
+                    'estatus'       => $d['estatus'],
+                    'tipo'          => $d['tipo'],
+                    'vigencia'      => $d['vigencia'],
+                    'patron'        => $d['patron']['nombre'],
+                    'rfc'           => $d['patron']['rfc'],
+                    'representante' => $d['representante']['nombre'] ?? null,
+                ];
+            })->all();
+    }
+
+    /** Un poder por su folio, para consultar (null si no existe). */
+    public static function poderPorFolio(int $folio): ?array
+    {
+        $p = DB::table('abogados')->where('idAbogado', $folio)->first();
+
+        return $p ? self::datosPoder($p) : null;
     }
 
     /**

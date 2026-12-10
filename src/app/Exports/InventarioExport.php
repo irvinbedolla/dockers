@@ -4,20 +4,9 @@ namespace App\Exports;
 
 use App\Models\InventarioDispositivo;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithTitle;
-use PhpOffice\PhpSpreadsheet\Cell\Cell;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-/** Excel de Administración → Inventario: todos los dispositivos. */
-class InventarioExport extends DefaultValueBinder implements FromArray, WithHeadings, WithTitle, ShouldAutoSize, WithStyles, WithCustomValueBinder, WithStrictNullComparison
+/** Excel de Administración → Inventario: dispositivos verificados, con el formato oficial de inventario. */
+class InventarioExport extends InventarioHojaFormato
 {
     public function __construct(private Collection $dispositivos)
     {
@@ -28,54 +17,52 @@ class InventarioExport extends DefaultValueBinder implements FromArray, WithHead
         return 'Inventario';
     }
 
-    public function headings(): array
+    protected function subtitulo(): string
     {
-        return ['#', 'Descripción', 'Marca', 'Modelo', 'Número de serie', 'Estado de uso', 'Razón del mal estado', 'Ubicación física',
-            'Resguardante', 'Puesto del resguardante', 'Características específicas', 'Observaciones adicionales',
-            'Verificado', 'Verificado por', 'Fecha de verificación', 'Para revisión', 'Nota de revisión', 'Última modificación'];
+        return 'INVENTARIO DE MOBILIARIO Y EQUIPO DE OFICINA';
     }
 
-    public function array(): array
+    protected function columnas(): array
     {
-        return $this->dispositivos->map(fn (InventarioDispositivo $d) => [
-            $d->id,
-            $d->descripcion,
-            $d->marca,
-            $d->modelo,
-            $d->numero_serie ?? '',
-            InventarioDispositivo::ESTADOS[$d->estado_uso] ?? $d->estado_uso,
-            $d->razon_malo ?? '',
-            $d->ubicacion,
-            $d->resguardante_nombre ?? '',
-            $d->resguardante_puesto ?? '',
-            $d->caracteristicas ?? '',
-            $d->observaciones ?? '',
-            $d->verificado ? 'Sí' : 'No',
-            $d->verificado ? ($d->verificador->name ?? '') : '',
-            $d->verificado_at?->format('d/m/Y H:i') ?? '',
-            $d->revisar ? 'Sí' : 'No',
-            $d->revisar_nota ?? '',
-            $d->updated_at?->format('d/m/Y H:i') ?? '',
-        ])->all();
+        return [
+            'NUM.'                           => 9,
+            'DESCRIPCIÓN'                    => 40,
+            'MARCA'                          => 14,
+            'MODELO'                         => 14,
+            'NO. DE SERIE'                   => 14,
+            'ESTADO DE USO'                  => 14,
+            'DELEGACIÓN'                     => 16,
+            'UBICACIÓN FÍSICA'               => 14,
+            'NOMBRE USUARIO RESGUARDANTE'    => 20,
+            'PUESTO USUARIO RESGUARDANTE'    => 20,
+            'CARACTERÍSTICAS ESPECÍFICAS'    => 18,
+            'OBSERVACIONES ADICIONALES'      => 50,
+        ];
     }
 
-    /** Números de serie siempre como texto: si no, Excel les quita ceros o los vuelve notación científica. */
-    public function bindValue(Cell $cell, $value): bool
+    protected function filas(): array
     {
-        if ($cell->getColumn() === 'E' && $value !== null) {
-            $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
+        return $this->dispositivos->map(function (InventarioDispositivo $d) {
+            // La razón del mal estado no tiene columna propia en el formato: va al inicio de las observaciones.
+            $observaciones = collect([
+                $d->estado_uso === 'malo' && $d->razon_malo ? 'MAL ESTADO: '.$d->razon_malo : null,
+                $d->observaciones,
+            ])->filter()->implode(' / ');
 
-            return true;
-        }
-
-        return parent::bindValue($cell, $value);
-    }
-
-    public function styles(Worksheet $sheet): array
-    {
-        $sheet->freezePane('A2');
-        $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
-
-        return [1 => ['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '496163']]]];
+            return [
+                '1PZA',
+                $d->descripcion,
+                $d->marca,
+                $d->modelo,
+                $d->numero_serie ?: 'SN',
+                mb_strtoupper(InventarioDispositivo::ESTADOS[$d->estado_uso] ?? $d->estado_uso),
+                mb_strtoupper($d->delegacion ?? ''),
+                $d->ubicacion,
+                $d->resguardante_nombre ?? '',
+                $d->resguardante_puesto ?? '',
+                $d->caracteristicas ?? '',
+                $observaciones,
+            ];
+        })->all();
     }
 }

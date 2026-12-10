@@ -52,6 +52,12 @@
 
     @yield('page_css')
     @yield('css')
+    {{-- Anillo de "Tu año en el CCL" en la foto de perfil (App\Support\ResumenAnual): en el head para que no "brinque" al cargar. --}}
+    @auth
+        @if (\App\Support\ResumenAnual::paraVista(auth()->user()))
+            @include('resumen_anual._estilos')
+        @endif
+    @endauth
 
     <style>
         /* 1. Desactivar fondos decorativos rotos */
@@ -738,6 +744,11 @@
         {{-- Aviso al conciliador (y al auxiliar que la lleva) cuando llega alguien a su audiencia, ratificación o cumplimiento. --}}
         @if (\App\Support\LlegadasHoy::recibeAvisos(auth()->user()))
             @include('llegadas._avisos')
+        @endif
+        {{-- "Tu año en el CCL" (todo diciembre; el 1 de enero deja de verse): App\Support\ResumenAnual. --}}
+        @php $raLayout = \App\Support\ResumenAnual::paraVista(auth()->user()); @endphp
+        @if ($raLayout)
+            @include('resumen_anual._historia', ['ra' => $raLayout])
         @endif
     @endauth
     {{-- Barra "cargando" al cambiar de página. --}}

@@ -40,6 +40,7 @@ class LlegadasHoyController extends Controller
             'soloMias'  => ! LlegadasHoy::puedeMarcar($usuario),
             'datos'     => $this->armar($sede, $tipos),
             'urlDatos'  => route('llegadas.datos', ['sede' => $sede]),
+            'buscaPoderes' => LlegadasHoy::puedeBuscarPoderes($usuario),
         ]);
     }
 
@@ -111,6 +112,33 @@ class LlegadasHoyController extends Controller
         }
 
         return response()->json($datos)->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Buscador de poderes (sólo lectura): por nombre o razón social del
+     * patrón, nombre del representante, RFC o folio. Desde la 3a letra.
+     */
+    public function buscarPoderes(Request $request)
+    {
+        abort_unless(LlegadasHoy::puedeBuscarPoderes($request->user()), 403);
+        $texto = mb_substr((string) $request->query('q', ''), 0, 80);
+
+        return response()->json(['poderes' => LlegadasHoy::buscarPoderes($texto)])->header('Cache-Control', 'no-store');
+    }
+
+    /** Un poder del buscador, para consultar (sin los archivos). Queda en el log quién lo consultó. */
+    public function verPoder(Request $request, int $folio)
+    {
+        $usuario = $request->user();
+        abort_unless(LlegadasHoy::puedeBuscarPoderes($usuario), 403);
+
+        $poder = LlegadasHoy::poderPorFolio($folio);
+        if (! $poder) {
+            return response()->json(['message' => 'Ese poder ya no existe.'], 404);
+        }
+        Log::info('llegadas.poder_consultado', ['folio' => $folio, 'usuario' => $usuario->id]);
+
+        return response()->json(['poder' => $poder])->header('Cache-Control', 'no-store');
     }
 
     /** Para el conciliador: quién llegó a lo que tiene hoy. */
