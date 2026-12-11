@@ -523,6 +523,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Historial de ediciones guardadas desde "Revisar audiencia": solo Super Usuario
         Route::get('/administracion/historial-ediciones',      [HistorialEdicionController::class, 'index'])->name('historial_ediciones')->middleware('role:Super Usuario');
         Route::get('/administracion/historial-ediciones/{id}', [HistorialEdicionController::class, 'show'])->name('historial_ediciones_detalle')->middleware('role:Super Usuario');
+
+        // Citados borrados de una solicitud: solo Super Usuario
+        Route::get('/citados-borrados/solicitud/{idSolicitud}', [App\Http\Controllers\CitadosBorradosController::class, 'lista'])->name('citados_borrados.lista')->whereNumber('idSolicitud')->middleware('role:Super Usuario');
     });
 
     /*

@@ -437,6 +437,11 @@
                                                 @endcan
                                             @endif<br>
 
+                                            {{-- Historial de citados borrados (sólo Super Usuario). --}}
+                                            <div class="col-12">
+                                                @include('solicitudes.partials.citados_borrados_boton', ['idSolicitud' => $id])
+                                            </div>
+
                                             @foreach($citados as $citado)
                                                 @php
                                                     $esResulte = isset($citado['resulte_responsable']) ? $citado['resulte_responsable'] : (isset($citado->resulte_responsable) ? $citado->resulte_responsable : 'No');
@@ -1119,6 +1124,7 @@
 
 
 @push('modals')
+@include('solicitudes.partials.citados_borrados_modal')
 <!-- Modal -->
 <div class="modal fade" id="exampleModal1" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
     <form class='needs-validation novalidate' method='POST' action="{{route('agregar_citado_edicion')}}" enctype="multipart/form-data">
