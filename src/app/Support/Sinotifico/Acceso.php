@@ -41,6 +41,17 @@ final class Acceso
     /** Roles que se muestran en la app, en orden de prioridad para la etiqueta. */
     public const ROLES_VISIBLES = ['Notificador', 'Enlace', 'Delegado', 'Directivo', 'Super Usuario'];
 
+    /** Rol que puede abrir el panel de un notificador para ver lo que él ve (sólo lectura). */
+    public const ROL_VER_COMO = 'Super Usuario';
+
+    /** Cabecera con la que la app pide ver el panel de un notificador. */
+    public const CABECERA_VER_COMO = 'X-Ver-Como';
+
+    public static function puedeVerComo(User $usuario): bool
+    {
+        return $usuario->hasRole(self::ROL_VER_COMO);
+    }
+
     public static function puedeEntrar(User $usuario): bool
     {
         return self::notifica($usuario) || self::supervisa($usuario) !== null;

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Sinotifico\RazonController;
 use App\Http\Controllers\Api\Sinotifico\RevisionController;
 use App\Http\Controllers\Api\Sinotifico\RutaController;
 use App\Http\Controllers\Api\Sinotifico\TableroController;
+use App\Http\Controllers\Api\Sinotifico\VerComoController;
 use App\Http\Middleware\Sinotifico\AccesoSinotifico;
 use Illuminate\Support\Facades\Route;
 
@@ -64,6 +65,9 @@ Route::middleware(['auth:sanctum', AccesoSinotifico::class])->group(function () 
         Route::post('/{id}/devolver', [RevisionController::class, 'devolver'])->whereNumber('id')->name('devolver');
         Route::get('/{id}/razones/{citado}', [RazonController::class, 'vistaPrevia'])->whereNumber(['id', 'citado'])->name('razon');
     });
+
+    // "Ver como": un Super Usuario elige a un notificador activo y abre su panel (sólo lectura).
+    Route::get('/ver-como/notificadores', [VerComoController::class, 'notificadores'])->name('ver-como.notificadores');
 
     // Tablero de supervisión (Módulo 5).
     Route::get('/tablero', TableroController::class)->middleware(AccesoSinotifico::class.':supervisar')->name('tablero');

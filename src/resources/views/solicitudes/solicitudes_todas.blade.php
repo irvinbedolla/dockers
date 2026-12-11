@@ -879,6 +879,7 @@
                                 <tr>
                                     <td style="text-align: left;">
                                         <strong>${registro.nombre} ${registro.primer_apellido} ${registro.segundo_apellido || ''}</strong>
+                                        ${registro.domicilio ? `<br><small class="text-muted">${$('<div>').text(registro.domicilio).html()}</small>` : ''}
                                     </td>
                                     <td>
                                         <a href="${finalPdfUrl}" class="btn btn-danger btn-sm" target="_blank">

@@ -639,34 +639,8 @@ class SeerController extends Controller
         // 3. Switch Case para manejo de Roles (más limpio que múltiples if/else)
         switch ($userRole) {
             case 'Notificador':
-                $queryEstadisticas = SeerPerGeneral::join('seer_citados','seer_citados.id_solicitud','=','seer_general.id')
-                    ->join('seer_solicitante','seer_solicitante.id_solicitud','=','seer_general.id')
-                    ->join('municipios', 'seer_citados.municipio_citado', '=', 'municipios.id')
-                    ->where('seer_citados.id_notificador', $id)
-                    ->where('seer_citados.estatus', 'Pendiente');
-
-                // Búsqueda por coincidencia en expediente, solicitante, citado o dirección
-                if ($request->filled('buscar')) {
-                    $buscar = $request->input('buscar');
-                    $queryEstadisticas->where(function($q) use ($buscar) {
-                        $q->where('seer_general.NUE', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_solicitante.nombre', 'LIKE', "%{$buscar}%")
-                            ->orWhereRaw("CONCAT_WS(' ', seer_citados.nombre, seer_citados.primer_apellido, seer_citados.segundo_apellido) LIKE ?", ["%{$buscar}%"])
-                            ->orWhere('seer_citados.colonia', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_citados.calle', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_citados.tipo_vialidad', 'LIKE', "%{$buscar}%")
-                            ->orWhere('municipios.nombre', 'LIKE', "%{$buscar}%");
-                    });
-                }
-
-                $estadisticas = $queryEstadisticas
-                    ->select(
-                        'seer_citados.id','seer_general.NUE','seer_solicitante.nombre as nombre_solicitado',
-                        'seer_citados.nombre','seer_citados.primer_apellido','seer_citados.segundo_apellido',
-                        'municipios.nombre as municipio_citado','seer_citados.colonia','seer_citados.calle',
-                        'seer_citados.n_ext','seer_citados.estatus','seer_citados.tipo_notificacion'
-                    )->get();
-                break;
+                // "Por notificar" del notificador, por expediente (AtenderNotificacionesController).
+                return redirect()->route('notificaciones.por_atender', $request->only('buscar'));
 
             case 'Auxiliar':
                 $personas = SeerPerGeneral_old::where('fecha', $fecha_actual)
@@ -2798,396 +2772,6 @@ class SeerController extends Controller
         return SeerCitados::where('id_solicitud', $id)->get();
     }
 
-
-    public function seer_estatus($id){
-        $citado  = SeerCitados::find($id);
-        $solicitud = SeerPerGeneral::where('id', $citado->id_solicitud)->first();
-        $estado = Estados::where('id', $citado->estado_citado)->first();
-        $municipio = Municipios::where('id', $citado->municipio_citado)->first();
-        $nombre_estado = $estado->nombre;
-        $nombre_municipio = $municipio->nombre;
-        $NUE = $solicitud->NUE;
-        $id = $citado->id;
-        $municipios = Municipios::all();
-        $estados = Estados::all();
-        $fecha_formateada = \Carbon\Carbon::parse($citado->fecha)->format('Y-m-d');
-        $hora_formateada  = \Carbon\Carbon::parse($citado->fecha)->format('H:i');
-        $tipo_llenado = null;
-        $flag = true;
-        $estatusSeleccionado = null;
-
-        return view('notificaciones.actualizarCitado', compact('id','municipios','estados', 'citado', 'NUE', 'nombre_estado', 'nombre_municipio', 'fecha_formateada', 'hora_formateada'));
-    }
-
-    /*public function update_notificador(Request $request){
-        $data = $request->all();
-        $data['problema_diligencia'] = $request->input('problema_diligencia');
-        $fechaEspecifica = Carbon::parse($request->fecha_notificacion . ' ' . $request->hora_notificacion);
-
-        $id_notificador = auth()->user()->id;
-
-        // 1. Buscamos el registro ACTUAL en la base de datos primero
-        $seercitado = SeerCitados::find($data["id"]);
-
-        // 2. Si ya existen documentos en la BD, los conservamos como valor por defecto. Si no, ponemos "Sin documento"
-        $documento = $seercitado->documento ?? "Sin documento";
-        $documento1 = $seercitado->documento1 ?? "Sin documento";
-        $documento2 = $seercitado->documento2 ?? "Sin documento";
-        //Obtine cual fue el tipo de problema para despues guardarlo en bdd
-        /*$data['problema_diligencia'] = null;
-        if(isset($data['problema_diligencia_1'])){
-            $data['problema_diligencia']= $data['problema_diligencia_1'];
-        }
-        elseif(isset($data['problema_diligencia_2'])){
-            $data['problema_diligencia'] =$data['problema_diligencia_2'];
-        }*/
-        // 3. SOLO si el usuario subió un archivo NUEVO en este request, lo guardamos y actualizamos la variable
-    /*    if ($request->hasFile('foto')) {
-            $documento = $data["id"] . "-foto1.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto'), $documento);
-        }
-        
-        if ($request->hasFile('foto1')) {
-            $documento1 = $data["id"] . "-foto2.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto1'), $documento1);
-        }
-        
-        if ($request->hasFile('foto2')) {
-            $documento2 = $data["id"] . "-foto3.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto2'), $documento2);
-        }
-
-        // Validación de campos (todos opcionales)
-        $request->validate([
-            'quien_atiende'               => 'nullable',
-            'medio'                       => 'nullable',
-            'vialidad_notificacion'       => 'nullable',
-            'abundar_area'                => 'nullable',
-            'abundar_inmueble'            => 'nullable',
-            'nombre_notificacion'         => 'nullable',
-            'relacion_notificacion'       => 'nullable',
-            'puesto'                      => 'nullable',
-            'identificacion_notificacion' => 'nullable',
-            'motivo_identificacion'       => 'nullable',
-            'firma'                       => 'nullable',
-            'problema_diligencia'         => 'nullable',
-            'genero'                      => 'nullable',
-            'tez'                         => 'nullable',
-            'edad_filiacion'              => 'nullable',
-            'altura'                      => 'nullable',
-            'complexion'                  => 'nullable',
-            'cabello'                     => 'nullable',
-            'ojos'                        => 'nullable',
-            'particulares'                => 'nullable',
-            'especificar'                 => 'nullable',
-            'num_identificacion'          => 'nullable',
-        ]);
-
-        $seercitado = SeerCitados::find($data["id"]);
-        $estatusOriginal = $seercitado ? $seercitado->estatus : null;
-        $solicitud = SeerPerGeneral::where('id', $seercitado->id_solicitud)->first();
-        $municipio = Municipios::where('id', $seercitado->municipio_citado)->first();
-        $estado = Estados::where('id', $seercitado->estado_citado)->first();
-        $nombre_estado = $estado->nombre;
-        $nombre_municipio = $municipio->nombre;
-        $NUE = $solicitud->NUE;
-        $municipios = Municipios::all();
-        $estados = Estados::all();
-        $notificacion = SeerCitados::where('id_solicitud', $seercitado->id_solicitud)->pluck('notificacion')->first();
-
-        $hora_notificacion = $data["hora_notificacion"];
-        $tipo_llenado = $data["tipo_llenado"];
-        if(!isset($data["observaciones"])){
-            $data["observaciones"] = null;
-        }
-        $esVistaPrevia = isset($data['vista_previa']) && (string) $data['vista_previa'] === '1';
-
-        if(!$esVistaPrevia && $data["quien_atiende"] == 'EXHORTO'){
-            $data["estatus"] = 'Exhorto';
-            $notificacion = 'Exhorto';
-            $data["medio"]= null;
-            if($nombre_municipio == 'Morelia' || $nombre_municipio == 'Zitacuaro'){
-                $id_notificador = 57;
-            }
-            else if($nombre_municipio == 'Uruapan' || $nombre_municipio == 'Lázaro Cárdenas'){
-                $id_notificador = 58;
-
-            }
-            else if($nombre_municipio == 'Zamora' || $nombre_municipio == 'Sahuayo'){
-                $id_notificador = 59;
-            }
-        }
-
-        $estatusSeleccionado = $data['estatus'];
-
-        if ($esVistaPrevia && $estatusOriginal !== null) {
-            $data['estatus'] = $estatusOriginal;
-        }
-
-        // Tipo de llenado 1: actualizar un solo registro
-        if ($data["tipo_llenado"] == 1) {
-            SeerCitados::find($data["id"])
-                ->update([
-                    'estatus'                    => $data["estatus"],
-                    'observaciones'              => $data["observaciones"],
-                    'documento'                  => $documento,
-                    'documento1'                 => $documento1,
-                    'documento2'                 => $documento2,
-                    'fecha'                      => $fechaEspecifica,
-                    'quien_atiende'              => $data["quien_atiende"],
-                    'medio'                      => $data["medio"],
-                    'vialidad_notificacion'      => $data["vialidad_notificacion"],
-                    'abundar_area'               => $data["abundar_area"],
-                    'abundar_inmueble'           => $data["abundar_inmueble"],
-                    'nombre_notificacion'        => $data["nombre_notificacion"],
-                    'relacion_notificacion'      => $data["relacion_notificacion"],
-                    'puesto'                     => $data["puesto"],
-                    'identificacion_notificacion'=> $data["identificacion_notificacion"],
-                    'motivo_identificacion'      => $data["motivo_identificacion"],
-                    'firma'                       => $data["firma"],
-                    'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-                    'genero'                      => $data["genero"],
-                    'tez'                         => $data["tez"],
-                    'edad_filiacion'              => $data["edad_filiacion"],
-                    'altura'                      => $data["altura"],
-                    'complexion'                  => $data["complexion"],
-                    'cabello'                     => $data["cabello"],
-                    'ojos'                        => $data["ojos"],
-                    'particulares'                => $data["particulares"],
-                    'especificar'                 => $data["especificar"] ?? null,
-                    'giro_comercial'              => $data["giro_comercial"],
-                    'id_notificador'              => $id_notificador,
-                    'notificacion'                => $notificacion,
-                    'num_identificacion'          => $data["num_identificacion"],
-                ]);
-
-        } else {
-            // Tipo de llenado 2: actualizar varios registros de la misma solicitud
-            $solicitud = SeerCitados::find($data["id"]);
-            //$citados = SeerCitados::where('id_solicitud', $solicitud["id_solicitud"])->get();
-            
-            $citados = SeerCitados::where('id_solicitud', $solicitud["id_solicitud"])->where('id_notificador', $id_notificador)->where('estatus', 'pendiente')->get();
-
-            foreach ($citados as $citado) {
-                SeerCitados::find($citado["id"])
-                    ->update([
-                        'estatus'                    => $data["estatus"],
-                        'observaciones'              => $data["observaciones"],
-                        'documento'                  => $documento,
-                        'documento1'                 => $documento1,
-                        'documento2'                 => $documento2,
-                        'fecha'                      => $fechaEspecifica,
-                        'quien_atiende'              => $data["quien_atiende"],
-                        'medio'                      => $data["medio"],
-                        'vialidad_notificacion'      => $data["vialidad_notificacion"],
-                        'abundar_area'               => $data["abundar_area"],
-                        'abundar_inmueble'           => $data["abundar_inmueble"],
-                        'nombre_notificacion'        => $data["nombre_notificacion"],
-                        'relacion_notificacion'      => $data["relacion_notificacion"],
-                        'puesto'                     => $data["puesto"],
-                        'identificacion_notificacion'=> $data["identificacion_notificacion"],
-                        'motivo_identificacion'      => $data["motivo_identificacion"],
-                        'firma'                       => $data["firma"],
-                        'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-                        'genero'                      => $data["genero"],
-                        'tez'                         => $data["tez"],
-                        'edad_filiacion'              => $data["edad_filiacion"],
-                        'altura'                      => $data["altura"],
-                        'complexion'                  => $data["complexion"],
-                        'cabello'                     => $data["cabello"],
-                        'ojos'                        => $data["ojos"],
-                        'particulares'                => $data["particulares"],
-                        'especificar'                 => $data["especificar"] ?? null,
-                        'giro_comercial'              => $data["giro_comercial"],
-                        'id_notificador'              => $id_notificador,
-                        'notificacion'                => $notificacion,
-                        //'updated_at'                  => DB::raw("'" . $fechaEspecifica->format('Y-m-d H:i:s') . "'") //da un objeto "expression"
-                        'num_identificacion'          => $data["num_identificacion"],
-                    ]);
-                    
-            }
-        }
-        $registro = SeerCitados::find($data["id"]);
-        
-        $fecha_formateada = \Carbon\Carbon::parse($registro->fecha)->format('Y-m-d');
-        $hora_formateada  = \Carbon\Carbon::parse($registro->fecha)->format('H:i');
-
-        if($data["vista_previa"] == '0'){
-            // Redirigir al listado
-            return redirect()->route('seer');
-        }
-        else{
-            $url_pdf = null;
-            $estatus = $estatusSeleccionado;
-            // Evaluamos el estatus y el tipo de notificación exactamente igual que en tu index
-            //$estatus = $registro->estatus;
-            $tipo = $registro->tipo_notificacion; // Suponiendo que este campo está en tu tabla
-
-            if ($estatus === "Finalizado exitosamente") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('PDFRazonNoticacion', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No notificada") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('PDFInstructivo', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No exitosa se constituye") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('VerPDFNoExitConstituye', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No exitosa no se constituye") {
-                $url_pdf = route('PDFNoExitosaInt', [$registro->id, $registro->id_solicitud]);
-            }
-
-            // Retornamos la vista pasando la variable url_pdf
-            return view('notificaciones.vista_previa', compact('registro','municipios','estados', 'NUE', 'nombre_estado', 'nombre_municipio', 'url_pdf', 'hora_formateada','fecha_formateada', 'tipo_llenado', 'estatusSeleccionado'));
-            
-        }
-          
-    }*/
-    public function update_notificador(Request $request)
-    {
-        $data = $request->all();
-        $id_notificador_actual = auth()->id();
-        $fechaEspecifica = Carbon::parse($request->fecha_notificacion . ' ' . $request->hora_notificacion);
-        
-        // 1. Carga inicial optimizada
-    // $seercitado = SeerCitados::with(['solicitud', 'municipio', 'estado'])->findOrFail($data["id"]);
-        $seercitado = SeerCitados::find($data["id"]);
-        // 2. Manejo de archivos (se quedan los actuales o se suben nuevos)
-        $documentos = [
-            'doc'  => $request->hasFile('foto') ? $data["id"] . "-foto1.jpg" : ($seercitado->documento ?? "Sin documento"),
-            'doc1' => $request->hasFile('foto1') ? $data["id"] . "-foto2.jpg" : ($seercitado->documento1 ?? "Sin documento"),
-            'doc2' => $request->hasFile('foto2') ? $data["id"] . "-foto3.jpg" : ($seercitado->documento2 ?? "Sin documento")
-        ];
-
-        if ($request->hasFile('foto')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto'), $documentos['doc']);
-        if ($request->hasFile('foto1')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto1'), $documentos['doc1']);
-        if ($request->hasFile('foto2')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto2'), $documentos['doc2']);
-
-        // 3. Lógica de Estatus y Exhorto
-        $esVistaPrevia = isset($data['vista_previa']) && (string)$data['vista_previa'] === '1';
-        $nuevo_estatus = $data['estatus'];
-        $notificacion_valor = $seercitado->notificacion;
-        $id_notificador_final = $id_notificador_actual;
-
-        // Si NO es vista previa y es EXHORTO, aplicamos reglas de reasignación
-        if (!$esVistaPrevia && $data["quien_atiende"] === 'EXHORTO') {
-            $nuevo_estatus = 'Exhorto';
-            $notificacion_valor = 'Exhorto';
-            $nombre_mun = $seercitado->municipio->nombre ?? '';
-
-            $id_notificador_final = match ($nombre_mun) {
-                'Morelia', 'Zitacuaro' => 57,
-                'Uruapan', 'Lázaro Cárdenas' => 58,
-                'Zamora', 'Sahuayo' => 59,
-                default => $id_notificador_actual,
-            };
-        }
-
-        // 4. Array de actualización
-        $updatePayload = [
-            'estatus'                     => $esVistaPrevia ? ($seercitado->estatus ?? $nuevo_estatus) : $nuevo_estatus,
-            'observaciones'               => $data["observaciones"] ?? null,
-            'documento'                   => $documentos['doc'],
-            'documento1'                  => $documentos['doc1'],
-            'documento2'                  => $documentos['doc2'],
-            'fecha'                       => $fechaEspecifica,
-            'quien_atiende'               => $data["quien_atiende"],
-            'medio'                       => ($data["quien_atiende"] === 'EXHORTO') ? null : ($data["medio"] ?? null),
-            'vialidad_notificacion'       => $data["vialidad_notificacion"] ?? null,
-            'abundar_area'                => $data["abundar_area"] ?? null,
-            'abundar_inmueble'            => $data["abundar_inmueble"] ?? null,
-            'nombre_notificacion'         => $data["nombre_notificacion"] ?? null,
-            'relacion_notificacion'       => $data["relacion_notificacion"] ?? null,
-            'puesto'                      => $data["puesto"] ?? null,
-            'identificacion_notificacion' => $data["identificacion_notificacion"] ?? null,
-            'motivo_identificacion'       => $data["motivo_identificacion"] ?? null,
-            'firma'                       => $data["firma"] ?? null,
-            'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-            'genero'                      => $data["genero"] ?? null,
-            'tez'                         => $data["tez"] ?? null,
-            'edad_filiacion'              => $data["edad_filiacion"] ?? null,
-            'altura'                      => $data["altura"] ?? null,
-            'complexion'                  => $data["complexion"] ?? null,
-            'cabello'                     => $data["cabello"] ?? null,
-            'ojos'                        => $data["ojos"] ?? null,
-            'particulares'                => $data["particulares"] ?? null,
-            'especificar'                 => $data["especificar"] ?? null,
-            'giro_comercial'              => $data["giro_comercial"] ?? null,
-            'id_notificador'              => $id_notificador_final,
-            'notificacion'                => $notificacion_valor,
-            'num_identificacion'          => $data["num_identificacion"] ?? null,
-        ];
-
-        // 5. Ejecutar actualización masiva o individual
-        if ($data["tipo_llenado"] == 1) {
-            $seercitado->update($updatePayload);
-        } else {
-            SeerCitados::where('id_solicitud', $seercitado->id_solicitud)
-                ->where('id_notificador', $id_notificador_actual)
-                ->where('estatus', 'pendiente')
-                ->update($updatePayload);
-        }
-
-        // 6. CONTROL DE FLUJO (Vista Previa vs Finalizar)
-        if (!$esVistaPrevia) {
-            // Caso vista_previa == '0': Redirigir al listado
-            return redirect()->route('seer')->with('success', 'Registro actualizado correctamente.');
-        }
-
-        // Caso vista_previa == '1': Preparar datos para la vista
-        // Volvemos a refrescar el modelo para tener los datos guardados
-        $seercitado->refresh(); 
-
-        return view('notificaciones.vista_previa', [
-            'registro'           => $seercitado,
-            'municipios'         => Municipios::all(), 
-            'estados'            => Estados::all(),    
-            'NUE'                => $seercitado->solicitud->NUE ?? '',
-            'nombre_estado'      => $seercitado->estado->nombre ?? '',
-            'nombre_municipio'   => $seercitado->municipio->nombre ?? '',
-            'url_pdf'            => $this->obtenerRutaPdf($seercitado, $nuevo_estatus),
-            'hora_formateada'    => $fechaEspecifica->format('H:i'),
-            'fecha_formateada'   => $fechaEspecifica->format('Y-m-d'),
-            'tipo_llenado'       => $data["tipo_llenado"],
-            'estatusSeleccionado'=> $nuevo_estatus
-        ]);
-    }
-    private function obtenerRutaPdf($registro, $estatus)
-    {
-        $tipo = $registro->tipo_notificacion;
-        
-        return match ($estatus) {
-            // "Recibe pero no firma" es exitosa: misma razón de notificación.
-            "Finalizado exitosamente", "Recibe pero no firma" => match ($tipo) {
-                "Citatorio" => route('PDFRazonNoticacion', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('PDFmultaNotificacion', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No notificada" => match ($tipo) {
-                "Citatorio" => route('PDFInstructivo', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('VerPDFMultaInstructivo', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No exitosa se constituye" => match ($tipo) {
-                "Citatorio" => route('VerPDFNoExitConstituye', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('VerPDFMultaNoExitConstituye', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No exitosa no se constituye" => route('PDFnotificadoNoexitosaNS', [$registro->id, $registro->id_solicitud]),
-            default => null
-        };
-    }
     public function store_enlace(Request $request, $id_citado){
         $data = $request->all();
         $registrosActualizados = SeerCitados::where('id', $id_citado)->where('id_solicitud', $data["id"])
@@ -8080,6 +7664,12 @@ class SeerController extends Controller
 
         $sessionKey = "audiencia_data_{$id}";
         
+        if ($rechazo = $this->rechazoSinComparecencia($id, $sessionKey)) {
+            session()->flash('preserve_edit_session', true);
+            return redirect()->route('inicioAudiencia', ['id' => $id, 'audiencia_id' => $audienciaId])
+                ->with('error', $rechazo);
+        }
+
         if (session()->has($sessionKey)) {
             $sessionData = session($sessionKey);
             
@@ -8198,6 +7788,49 @@ class SeerController extends Controller
             return redirect()->route('todas_audiencias');
         }
          
+    }
+
+    /**
+     * Motivo para no pasar a parte3, o null si al menos un citado de la captura comparece.
+     * Tipo 1 (audiencias.blade): el citado tiene abogado (id_abogado). Tipo 2
+     * (audienciasPatronal.blade): comparecencia 'Si'. La persona física (id_fisica) no cuenta.
+     */
+    private function rechazoSinComparecencia($id, string $sessionKey): ?string
+    {
+        $citados = session($sessionKey)['citados'] ?? null;
+        $contexto = [
+            'solicitud'    => $id,
+            'audiencia_id' => request()->input('audiencia_id'),
+            'bandera'      => request()->input('bandera'),
+            'usuario'      => auth()->id(),
+        ];
+
+        if ($citados === null) {
+            \Log::warning('Audiencia: se intentó continuar sin la captura en sesión', $contexto);
+            return 'La captura de la audiencia ya no estaba disponible (¿se abrió en otra pestaña?). Revisa los representantes y vuelve a continuar.';
+        }
+
+        $tipoSolicitud = (int) SeerPerGeneral::where('id', $id)->value('tipo_solicitud');
+        $comparece = collect($citados)->contains(function ($c) use ($tipoSolicitud) {
+            if ($tipoSolicitud === 2) {
+                return ($c->comparecencia ?? null) === 'Si';
+            }
+            return (int) ($c->id_abogado ?? 0) > 0;
+        });
+
+        if ($comparece) {
+            return null;
+        }
+
+        \Log::warning('Audiencia: se intentó continuar sin comparecencias en la captura', $contexto + [
+            'citados' => collect($citados)->map(fn ($c) => [
+                'id'            => $c->id,
+                'id_abogado'    => $c->id_abogado ?? null,
+                'comparecencia' => $c->comparecencia ?? null,
+            ])->values()->all(),
+        ]);
+
+        return 'Ningún citado tiene comparecencia registrada. Revisa los representantes antes de continuar.';
     }
 
     public function mis_solicitudes(){
@@ -10071,20 +9704,10 @@ class SeerController extends Controller
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
 
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-
-        /*$audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->first();*/
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
-        $citados = SeerCitados::where("id_solicitud", $solicitud->id)->where('tipo_notificacion', '!=', 'Multa')->get();
+        // La audiencia consultada (?audiencia_id=) o la última de la solicitud
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, request()->query('audiencia_id'));
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
+        $citados = $this->citadosNoConciliacion($solicitud->id, $audiencia);
         $html = '<html>
             <head>
                 <meta charset="utf-8">
@@ -19938,13 +19561,76 @@ class SeerController extends Controller
         return back()->with('success', 'Citado agregado correctamente, puedes agregar otro o continuar.');
     }
     public function mostrar_noConciliacion($id) {
-        $citados = SeerCitados::select('id','nombre','primer_apellido','segundo_apellido')->where('tipo_notificacion', '!=', 'Multa')->where('id_solicitud', $id)->get();
+        $audiencia = $this->audienciaNoConciliacion($id, request()->query('audiencia_id'));
+        $citados = $this->citadosNoConciliacion($id, $audiencia)
+            ->map(function ($c) {
+                $calle = implode(' ', array_filter([
+                    $c->tipo_vialidad, $c->calle, $c->n_ext ? '#' . $c->n_ext : null, $c->n_int ? 'int. ' . $c->n_int : null,
+                ]));
 
-        if ($citados->isEmpty()) {
-            return redirect()->back()->with('error', 'No hay constancias para esta solicitud.');
-        }
+                return $c->only(['id', 'nombre', 'primer_apellido', 'segundo_apellido']) + [
+                    'domicilio' => implode(', ', array_filter([$calle, $c->colonia, $c->cp ? 'C.P. ' . $c->cp : null])),
+                ];
+            })
+            ->values();
+
+        // Petición AJAX del modal: sin citados devuelve la lista vacía ("No hay registros disponibles.")
         return response()->json($citados);
     }
+
+    private function audienciaNoConciliacion($idSolicitud, $audienciaId = null): ?Audiencias
+    {
+        if ($audienciaId) {
+            $audiencia = Audiencias::where('id_solicitud', $idSolicitud)->where('id', $audienciaId)->first();
+            if ($audiencia) {
+                return $audiencia;
+            }
+        }
+
+        return Audiencias::where('id_solicitud', $idSolicitud)
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+    }
+
+    private function citadosNoConciliacion($idSolicitud, ?Audiencias $audiencia)
+    {
+        $audienciaId = $audiencia ? (int) $audiencia->id : null;
+        $esDeLaAudiencia = fn ($c) => $audienciaId !== null && (int) $c->audiencia_id === $audienciaId;
+
+        return SeerCitados::where('id_solicitud', $idSolicitud)
+            ->where(fn ($q) => $q->whereNull('tipo_notificacion')->orWhere('tipo_notificacion', '!=', 'Multa'))
+            ->get()
+            ->sortBy([
+                fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
+                fn ($a, $b) => $b->id <=> $a->id,
+            ])
+            ->unique(fn ($c) => $this->claveCitado($c))
+            ->sortBy([
+                fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
+                fn ($a, $b) => $a->id <=> $b->id,
+            ])
+            ->values();
+    }
+
+    // Mismo citado = mismo nombre y mismo domicilio (los campos que imprime la constancia)
+    private function claveCitado($citado): string
+    {
+        $normalizar = fn ($valor) => trim(preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii((string) $valor))));
+
+        $nombre = $normalizar(implode(' ', [$citado->nombre, $citado->primer_apellido, $citado->segundo_apellido]));
+        if ($nombre === '') {
+            return 'id:' . $citado->id;
+        }
+
+        $domicilio = array_map($normalizar, [
+            $citado->tipo_vialidad, $citado->calle, $citado->n_ext, $citado->n_int,
+            $citado->colonia, $citado->cp, $citado->municipio_citado, $citado->estado_citado,
+        ]);
+
+        return $nombre . '|' . implode('|', $domicilio);
+    }
+
     // Genera de manera individual las constancias de no conciliación para cada citado
     public function VerPDFNoConciliacionIndividual($id_citado) {
         $citado = SeerCitados::find($id_citado);
@@ -19952,15 +19638,8 @@ class SeerController extends Controller
         $solicitante = SeerPerGeneral::join("seer_solicitante", "seer_solicitante.id_solicitud", "=", "seer_general.id")
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, request()->query('audiencia_id'));
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
         $municipio = Municipios::find($citado->municipio_citado);
         $municipioEmpresa = $municipio ? $municipio->nombre : 'No definido';
         $estado = Estados::find($citado->estado_citado);

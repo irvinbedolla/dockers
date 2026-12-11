@@ -12,6 +12,7 @@ use App\Http\Controllers\ModulosController;
 use App\Http\Controllers\HorariosCitasController;
 use App\Http\Controllers\EscanerCitasController;
 use App\Http\Controllers\NotificacionesController;
+use App\Http\Controllers\AtenderNotificacionesController;
 use App\Http\Middleware\SinRecepcion;
 use App\Http\Middleware\SinNotificador;
 use App\Http\Middleware\SinCasosExcepcion;
@@ -44,6 +45,7 @@ use App\Http\Controllers\RecepcionController;
 use App\Http\Controllers\CitaDireccionController;
 use App\Http\Controllers\CorreosController;
 use App\Http\Controllers\AdministracionController;
+use App\Http\Controllers\ReunionesController;
 use App\Http\Controllers\CancelacionCitasController;
 
 use Illuminate\Support\Facades\DB;
@@ -234,6 +236,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // "Enviar a casos de excepción": borrador del formato 685 Ter ligado a la cita (FormatoExcepcion::enviarDesdeModulo).
     Route::post('/mi-modulo/citas/{id}/excepcion',      [App\Http\Controllers\MiModuloController::class, 'enviarExcepcion'])->name('mi_modulo.excepcion')
         ->whereNumber('id')->middleware('throttle:20,1');
+    // "Caso de excepción" → "Retornar al Departamento de Género e Igualdad": la cita pasa a un
+    // módulo de excepción en el primer horario libre de hoy (FormatoExcepcion::pasarAlDepartamento).
+    Route::post('/mi-modulo/citas/{id}/excepcion/departamento', [App\Http\Controllers\MiModuloController::class, 'excepcionAlDepartamento'])
+        ->name('mi_modulo.excepcion.departamento')->whereNumber('id')->middleware('throttle:20,1');
     // Formato 685 Ter en PDF de una cita del módulo que ya está en casos de excepción
     // (el de /excepciones/cita/{id}/formato/pdf, sin abrir la bandeja del departamento).
     Route::get('/mi-modulo/citas/{id}/excepcion/pdf',   [App\Http\Controllers\MiModuloController::class, 'excepcionPdf'])->name('mi_modulo.excepcion.pdf')
@@ -320,6 +326,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/estadisticas/excepciones',             [EstadisticasController::class, 'excepciones'])->name('estadisticas.excepciones')
         ->middleware(CasosExcepcionAcceso::class.':estadisticas');
     Route::get('/estadisticas/excepciones/motivos.csv', [EstadisticasController::class, 'excepcionesMotivosCsv'])->name('estadisticas.excepciones.motivos')
+        ->middleware(CasosExcepcionAcceso::class.':estadisticas');
+    // Reporte completo en PDF, Excel o imagen (App\Support\ReporteExcepcion).
+    Route::get('/estadisticas/excepciones/descargar',   [EstadisticasController::class, 'excepcionesDescargar'])->name('estadisticas.excepciones.descargar')
+        ->middleware(CasosExcepcionAcceso::class.':estadisticas');
+    // Los datos (lista de casos) en Excel desde "Descargar reportes" del panel.
+    Route::post('/estadisticas/excepciones/datos',      [EstadisticasController::class, 'excepcionesDatos'])->name('estadisticas.excepciones.datos')
         ->middleware(CasosExcepcionAcceso::class.':estadisticas');
     // Panel Común de entrada
     Route::get('/agenda',                               [DashboardController::class, 'index'])->name('agenda');
@@ -423,6 +435,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Módulos de atención: catálogo, citas del día por módulo y reasignación.
         Route::middleware('role:Super Usuario')->group(function () {
+            // SíMeet — panel de reuniones (videollamadas)
+            Route::get('administracion/reuniones',         [ReunionesController::class, 'index'])->name('reuniones.index');
+            Route::get('administracion/reuniones/vivo',    [ReunionesController::class, 'vivo'])->name('reuniones.vivo');
+            Route::post('administracion/reuniones',        [ReunionesController::class, 'store'])->name('reuniones.crear');
+            Route::delete('administracion/reuniones/{id}', [ReunionesController::class, 'baja'])->name('reuniones.baja')->whereNumber('id');
+
             Route::get('administracion/modulos',                         [ModulosController::class, 'index'])->name('modulos.index');
             Route::post('administracion/modulos',                        [ModulosController::class, 'guardar'])->name('modulos.crear');
             // Tope de citas en línea por IP, correo y teléfono (antes que {modulo}, que la atraparía).
@@ -452,14 +470,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             // Inventario de dispositivos: se corrige en la tabla mientras no tenga el check (App\Http\Controllers\InventarioController).
             Route::get('administracion/inventario',                      [App\Http\Controllers\InventarioController::class, 'index'])->name('inventario.index');
             Route::get('administracion/inventario/historial',            [App\Http\Controllers\InventarioController::class, 'historial'])->name('inventario.historial');
-            // "Exportar datos": PDF para firma o Excel con las tablas elegidas (dispositivos, consumibles, no localizados).
+            // "Exportar datos": PDF para firma o Excel con las tablas elegidas (dispositivos, consumibles y sus no localizados).
             Route::get('administracion/inventario/exportar',             App\Http\Controllers\InventarioExportarController::class)->name('inventario.exportar');
             Route::post('administracion/inventario',                    [App\Http\Controllers\InventarioController::class, 'guardar'])->name('inventario.guardar');
             Route::put('administracion/inventario/{id}',                 [App\Http\Controllers\InventarioController::class, 'actualizar'])->name('inventario.actualizar')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/verificar',     [App\Http\Controllers\InventarioController::class, 'verificar'])->name('inventario.verificar')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/revision',      [App\Http\Controllers\InventarioController::class, 'revision'])->name('inventario.revision')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/disponible',    [App\Http\Controllers\InventarioController::class, 'disponible'])->name('inventario.disponible')->whereNumber('id');
-            Route::patch('administracion/inventario/{id}/localizacion',  [App\Http\Controllers\InventarioController::class, 'localizacion'])->name('inventario.localizacion')->whereNumber('id');
+            Route::patch('administracion/inventario/{id}/sermich',        [App\Http\Controllers\InventarioController::class, 'sermich'])->name('inventario.sermich')->whereNumber('id');
+            Route::patch('administracion/inventario/{id}/localizacion', [App\Http\Controllers\InventarioController::class, 'localizacion'])->name('inventario.localizacion')->whereNumber('id');
             Route::patch('administracion/inventario/{id}/baja',          [App\Http\Controllers\InventarioController::class, 'baja'])->name('inventario.baja')->whereNumber('id');
             Route::get('administracion/inventario/{id}/resguardo',       [App\Http\Controllers\InventarioController::class, 'resguardo'])->name('inventario.resguardo')->whereNumber('id');
             // Consumibles: la existencia sólo cambia con entradas, salidas y ajustes (App\Http\Controllers\InventarioConsumiblesController).
@@ -468,6 +487,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('administracion/inventario/consumibles',                   [App\Http\Controllers\InventarioConsumiblesController::class, 'guardar'])->name('inventario.consumibles.guardar');
             Route::put('administracion/inventario/consumibles/{id}',               [App\Http\Controllers\InventarioConsumiblesController::class, 'actualizar'])->name('inventario.consumibles.actualizar')->whereNumber('id');
             Route::patch('administracion/inventario/consumibles/{id}/verificar',   [App\Http\Controllers\InventarioConsumiblesController::class, 'verificar'])->name('inventario.consumibles.verificar')->whereNumber('id');
+            Route::patch('administracion/inventario/consumibles/{id}/sermich',     [App\Http\Controllers\InventarioConsumiblesController::class, 'sermich'])->name('inventario.consumibles.sermich')->whereNumber('id');
+            Route::patch('administracion/inventario/consumibles/{id}/localizacion', [App\Http\Controllers\InventarioConsumiblesController::class, 'localizacion'])->name('inventario.consumibles.localizacion')->whereNumber('id');
             Route::post('administracion/inventario/consumibles/{id}/movimiento',   [App\Http\Controllers\InventarioConsumiblesController::class, 'movimiento'])->name('inventario.consumibles.movimiento')->whereNumber('id');
         });
         Route::get('administracion/sedes',                  [AdministracionController::class, 'configuracion_sedes'])->name('configuracion_sedes');
@@ -715,8 +736,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('permission:por_notificar_asignar');
         Route::get('/notificaciones/busqueda',              [NotificacionesController::class, 'historial'])->name('notificaciones_consultar_busqueda')->middleware(SinNotificador::class);
         Route::get('/notificaciones/detalles/{id}',         [SeerController::class, 'seer_detalles'])->name('seer_detalles');
-        Route::get('/seer/estatus/{id}',                    [SeerController::class, 'seer_estatus'])->name('seer.notificador');
-        Route::post('/seer/updateNotificador',              [SeerController::class, 'update_notificador'])->name('seer.cambioEstatus');
+        // El notificador atiende por expediente: elige citados y registra la diligencia (AtenderNotificacionesController).
+        Route::get('/notificaciones/por-atender',           [AtenderNotificacionesController::class, 'porAtender'])->name('notificaciones.por_atender');
+        Route::get('/notificaciones/atender',               [AtenderNotificacionesController::class, 'formulario'])->name('notificaciones.atender');
+        Route::post('/notificaciones/atender/vista-previa', [AtenderNotificacionesController::class, 'vistaPrevia'])->name('notificaciones.atender.vista_previa');
+        Route::get('/seer/estatus/{id}',                    [AtenderNotificacionesController::class, 'citado'])->name('seer.notificador')->whereNumber('id');
+        Route::post('/seer/updateNotificador',              [AtenderNotificacionesController::class, 'guardar'])->name('seer.cambioEstatus');
         Route::get('/notificador/mihistorial',              [NotificacionesController::class, 'misNotificaciones'])->name('Historial_Notificacador');
         Route::get('/notificaciones/home',                  [NotificacionesController::class, 'inicio'])->name('index_notificaciones');
         // Exhortos: registro y si ya se contestaron. Quienes pueden asignar notificaciones, menos

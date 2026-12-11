@@ -477,6 +477,68 @@ class MiModuloController extends Controller
     }
 
     /**
+     * "Caso de excepción" → "Retornar al Departamento de Género e Igualdad":
+     * antes de llenar el formato, quien atiende puede regresar a la persona al
+     * departamento. Se busca el primer horario de caso de excepción de hoy con
+     * alguien libre en un módulo de excepción de la sede
+     * (FormatoExcepcion::pasarAlDepartamento); si lo hay, la cita pasa a ese
+     * módulo y horario y se regresa el horario nuevo para decírselo a la
+     * persona. Si no lo hay, 409 con sinHorario: quien está en el módulo la
+     * atiende y llena el formato ("Atender de todos modos").
+     */
+    public function excepcionAlDepartamento(Request $request, int $id)
+    {
+        $usuario = $request->user();
+        abort_unless(self::puedeVer($usuario), 403);
+        abort_unless(\App\Support\CasosExcepcion::conEnvio(), 503, 'Falta correr la migración del envío a casos de excepción.');
+
+        try {
+            [$cita, $horario] = DB::transaction(function () use ($usuario, $id) {
+                // Bloquea la cita: un doble clic no la mueve dos veces.
+                $cita = DB::table('recepcion')->where('id', $id)->lockForUpdate()->first();
+                abort_unless($cita, 404);
+                abort_unless($this->esDeSusModulos($usuario, $cita), 403, 'La cita no es de tu módulo.');
+                abort_unless(FlujoCita::aplicaA($cita), 422, 'El flujo nuevo no aplica a esta cita.');
+                abort_unless(in_array($cita->tipo, \App\Support\CasosExcepcion::TRAMITES_TURNO, true) || self::esAsesoria($cita), 422,
+                    'Sólo se retornan solicitudes y asesorías.');
+                abort_unless(substr((string) $cita->fecha, 0, 10) === now()->toDateString(), 422, 'Sólo se retornan citas de hoy.');
+                abort_unless(in_array($cita->estatus, self::VIGENTES, true), 422,
+                    'La atención ya terminó: ya no se puede retornar al departamento. Llena el formato.');
+                abort_if($cita->exepcion === 'Si', 422, 'Esta cita ya es caso de excepción.');
+
+                $solicitud = DB::table('seer_general')->where('recepcion_id', $cita->id)->value('id');
+                abort_if($solicitud, 422, 'Ya se levantó la solicitud de esta cita: ya no se puede retornar al departamento.');
+                abort_if(\App\Support\FormatoExcepcion::tieneFormato($cita->id, null), 422, 'Este caso ya está en casos de excepción.');
+
+                return [$cita, \App\Support\FormatoExcepcion::pasarAlDepartamento($cita)];
+            });
+        } catch (\RuntimeException $e) {
+            if ($e->getCode() !== \App\Support\FormatoExcepcion::SIN_HORARIO) {
+                throw $e;
+            }
+
+            \Illuminate\Support\Facades\Log::info('excepcion.retorno_sin_horario', ['cita' => $id, 'por' => $usuario->id]);
+
+            return response()->json(['sinHorario' => true, 'message' => $e->getMessage()], 409);
+        }
+
+        PantallaEspera::olvidar((string) $cita->delegacion);
+
+        \Illuminate\Support\Facades\Log::info('excepcion.retornada_desde_modulo', [
+            'cita' => $id, 'de' => $cita->modulo_id, 'a' => $horario['modulo'], 'hora' => $horario['hora'], 'por' => $usuario->id,
+        ]);
+
+        $folio = FolioCita::mostrar($cita);
+
+        return response()->json([
+            'ok'      => true,
+            'folio'   => $folio,
+            'horario' => $horario,
+            'mensaje' => "El folio {$folio} pasó al Departamento de Género e Igualdad: hoy a las {$horario['hora']} en {$horario['modulo']}.",
+        ]);
+    }
+
+    /**
      * El formato 685 Ter en PDF de una cita del módulo que ya está en casos de
      * excepción: el mismo de la bandeja (/excepciones/cita/{id}/formato/pdf),
      * para quien atiende la cita sin tener acceso a la bandeja.

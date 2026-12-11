@@ -1,11 +1,12 @@
 {{--
     Modal "Exportar datos" de Inventario (Dispositivos y Consumibles): se elige
     PDF para firma o Excel, qué tablas salen y, opcionalmente, una delegación y
-    un departamento (el departamento filtra pero no se imprime). En PDF se puede
+    un departamento (el departamento filtra pero no se imprime), y si sólo van los
+    bienes encontrados en la documentación del SERMICH. En PDF se puede
     escribir quién revisará el inventario (firma de Revisó). Todo va en un solo archivo.
     $actual: la tabla que viene marcada (la de la pestaña donde se está).
     El botón que lo abre: data-bs-target="#inv-modal-exportar".
-    Usa el datalist #inv-usuarios de la página para proponer nombres.
+    El nombre de quien revisa se escribe libre, sin sugerencias de usuarios.
     Servidor: App\Http\Controllers\InventarioExportarController.
 --}}
 @php
@@ -16,15 +17,17 @@
         'dispositivos'   => ['icono' => 'bi-pc-display', 'nota' => 'verificados'],
         'consumibles'    => ['icono' => 'bi-box-seam', 'nota' => 'verificados'],
         'no_localizados' => ['icono' => 'bi-geo-alt', 'nota' => 'con su explicación'],
+        'consumibles_no_localizados' => ['icono' => 'bi-geo-alt', 'nota' => 'con su explicación'],
     ];
-    // Conteos por delegación y departamento: el modal los suma según el filtro elegido.
+    // Conteos por delegación, departamento y marca del SERMICH: el modal los suma según el filtro elegido.
     $cuentasExportar = [];
     foreach (array_keys(InventarioExportarController::TABLAS) as $clave) {
+        $conSermich = $clave !== 'consumibles';
         $cuentasExportar[$clave] = InventarioExportarController::consulta($clave)
-            ->selectRaw('delegacion, departamento, COUNT(*) AS n')
-            ->groupBy('delegacion', 'departamento')
+            ->selectRaw('delegacion, departamento, sermich, COUNT(*) AS n')
+            ->groupBy('delegacion', 'departamento', 'sermich')
             ->get()
-            ->map(fn ($r) => [$r->delegacion, $r->departamento, (int) $r->n])
+            ->map(fn ($r) => [$r->delegacion, $r->departamento, (bool) $r->sermich, (int) $r->n])
             ->all();
     }
 @endphp
@@ -74,6 +77,13 @@
                     </div>
                 </div>
 
+                <div class="form-check mb-3">
+                    <input class="form-check-input js-exportar-filtro" type="checkbox" id="inv-exportar-sermich" name="sermich" value="1">
+                    <label class="form-check-label" for="inv-exportar-sermich">
+                        Sólo los encontrados en la documentación del SERMICH
+                    </label>
+                </div>
+
                 <p class="form-label fw-semibold mb-2">¿Qué tablas incluir?</p>
                 <div class="list-group mb-3">
                     @foreach (InventarioExportarController::TABLAS as $clave => $texto)
@@ -82,7 +92,7 @@
                             <i class="bi {{ $exportables[$clave]['icono'] }}"></i>
                             <span class="me-auto">{{ $texto }} <small class="text-muted">({{ $exportables[$clave]['nota'] }})</small></span>
                             <span class="badge rounded-pill text-bg-light border js-exportar-cuenta" data-tabla="{{ $clave }}">
-                                {{ collect($cuentasExportar[$clave])->sum(2) }}
+                                {{ collect($cuentasExportar[$clave])->sum(3) }}
                             </span>
                         </label>
                     @endforeach
@@ -90,7 +100,7 @@
 
                 <div id="inv-exportar-firma">
                     <label class="form-label fw-semibold" for="inv-exportar-reviso">¿Quién revisará el inventario? <span class="text-muted fw-normal">(opcional)</span></label>
-                    <input type="text" class="form-control" id="inv-exportar-reviso" name="reviso" maxlength="191" list="inv-usuarios"
+                    <input type="text" class="form-control" id="inv-exportar-reviso" name="reviso" maxlength="191"
                            placeholder="Persona que revisará el inventario" autocomplete="off">
                     <div class="form-text mb-3">Sale en el PDF, en la firma de «Revisó». Si lo dejas vacío, queda la línea para escribirlo a mano.</div>
                 </div>
@@ -112,7 +122,7 @@
 
 <script>
 (function () {
-    var CUENTAS = @json($cuentasExportar); // tabla → [[delegación, departamento, n], …]
+    var CUENTAS = @json($cuentasExportar); // tabla → [[delegación, departamento, sermich, n], …]
     var form = document.getElementById('inv-exportar-form');
     var tablas = form.querySelectorAll('.js-exportar-tabla');
     var error = document.getElementById('inv-exportar-error');
@@ -126,12 +136,14 @@
         return form.querySelector('input[name="formato"]:checked').value === 'pdf';
     }
 
-    /* Cuántos registros saldrían de cada tabla con la delegación y el departamento elegidos. */
+    /* Cuántos registros saldrían de cada tabla con la delegación, el departamento y la marca del SERMICH elegidos. */
     function contar() {
         var del = form.elements.delegacion.value, dep = form.elements.departamento.value;
+        var soloSermich = form.elements.sermich.checked;
         form.querySelectorAll('.js-exportar-cuenta').forEach(function (b) {
             b.textContent = (CUENTAS[b.dataset.tabla] || []).reduce(function (suma, r) {
-                return suma + ((!del || r[0] === del) && (!dep || r[1] === dep) ? r[2] : 0);
+                var pasa = (!del || r[0] === del) && (!dep || r[1] === dep) && (!soloSermich || r[2]);
+                return suma + (pasa ? r[3] : 0);
             }, 0);
         });
     }

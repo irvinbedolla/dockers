@@ -8,6 +8,13 @@
     // dónde lleva, y el foreach de abajo las pinta todas igual.
     $accesos = [
         [
+            'ruta'   => 'reuniones.index',
+            'icono'  => 'bi-camera-video',
+            'titulo' => 'Reuniones',
+            'texto'  => 'Crear enlaces de videollamada (SíMeet), ver activas e historial.',
+            'roles'  => ['Super Usuario'],
+        ],
+        [
             'ruta'   => 'configuracion_usuarios',
             'icono'  => 'bi-people',
             'titulo' => 'Usuarios',

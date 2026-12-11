@@ -39,6 +39,15 @@ class AsignadorModulos
     /** Nombres con que se guardaban las citas de excepción antes de los módulos. */
     public const LUGARES_EXCEPCION_ANTERIORES = ['Departamento de genero e igualdad', 'Departamento de Igualdad de Género'];
 
+    /**
+     * Sedes sin módulo de excepción: una sola persona del Departamento atiende
+     * los casos de todas ellas, con un calendario compartido
+     * (HorarioCitas::citasQueOcupan). Su cita va a este lugar y a este usuario.
+     */
+    public const LUGAR_DEPARTAMENTO_EXCEPCION = 'Departamento de genero e igualdad';
+
+    public const USUARIO_DEPARTAMENTO_EXCEPCION = 13;
+
     private static array $excepcionPorSede = [];
 
     private static ?array $idsExcepcion = null;
@@ -109,8 +118,9 @@ class AsignadorModulos
     }
 
     /**
-     * Elige al azar un módulo libre que reciba el trámite. Si no hay, prueba
-     * con los que lo reciben de respaldo. Null si nadie puede.
+     * Elige un módulo libre que reciba el trámite: el que lleva menos citas ese
+     * día (menosCargado). Si no hay, prueba con los que lo reciben de
+     * respaldo. Null si nadie puede.
      * $enLinea: es una cita del formulario público. Siempre se saltan los
      * módulos en pausa para ese canal. $reasignacion: es una cita que ya
      * existía y se mueve (reagenda); se saltan también los que no aceptan
@@ -140,11 +150,33 @@ class AsignadorModulos
                     && ! ($m->esDeApoyo() && self::choqueApoyo($m, $fecha, $hora, $duracionCita, $excepto)));
 
             if ($libres->isNotEmpty()) {
-                return $libres->random();
+                return self::menosCargado($libres, $fecha, $excepto);
             }
         }
 
         return null;
+    }
+
+    // Función para equilibrar el flujo de asignación de citas
+    private static function menosCargado(Collection $libres, string $fecha, ?int $excepto = null): Modulo
+    {
+        if ($libres->count() === 1) {
+            return $libres->first();
+        }
+
+        $personas = $libres->pluck('user_id')->filter()->unique()->values()->all();
+        $citas = DB::table('recepcion')
+            ->where('fecha', substr($fecha, 0, 10))
+            ->whereNotIn('estatus', ['expirada', 'cancelada'])
+            ->when($excepto, fn ($q) => $q->where('id', '<>', $excepto))
+            ->where(fn ($q) => $q->whereIn('modulo_id', $libres->pluck('id')->all())
+                ->when($personas, fn ($w) => $w->orWhereIn('auxiliar', $personas)))
+            ->get(['modulo_id', 'auxiliar', 'exepcion']);
+
+        $carga  = $libres->mapWithKeys(fn (Modulo $m) => [$m->id => $citas->filter(fn ($c) => self::citaOcupa($m, $c))->count()]);
+        $minimo = $carga->min();
+
+        return $libres->filter(fn (Modulo $m) => $carga[$m->id] === $minimo)->random();
     }
 
     /**

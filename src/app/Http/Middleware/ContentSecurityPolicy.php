@@ -27,6 +27,7 @@ class ContentSecurityPolicy
                "font-src 'self' data: https://fonts.gstatic.com http://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " .
                // connect-src: CORRECCIÓN para permitir llamadas AJAX locales del sistema y mapas de origen de CDNs
                "connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " .
+               "frame-src 'self' blob:; " .
                "frame-ancestors 'none'; " .
                "object-src 'none';";
 
