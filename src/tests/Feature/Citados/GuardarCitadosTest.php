@@ -385,6 +385,20 @@ class GuardarCitadosTest extends TestCase
     }
 
     /** @test */
+    public function marcar_dos_veces_el_mismo_citado_no_dice_que_es_el_unico(): void
+    {
+        $sol = $this->solicitud();
+        $this->citado($sol, 'JUAN');
+        $b = $this->citado($sol, 'DUPLICADO');
+
+        $this->assertNull(CitadosBorrados::marcar($sol, (string) $b->id, 'Se capturó dos veces el mismo citado'));
+        // Doble clic o reenvío del formulario: sigue marcado, sin error.
+        $this->assertNull(CitadosBorrados::marcar($sol, (string) $b->id, 'Se capturó dos veces el mismo citado'));
+        $this->assertSame([(string) $b->id], array_map('strval', session(CitadosBorrados::SESION_IDS)));
+        $this->assertSame(1, CitadosBorrados::restantes($sol));
+    }
+
+    /** @test */
     public function la_solicitud_nunca_se_queda_sin_citados(): void
     {
         $sol = $this->solicitud();

@@ -35,14 +35,22 @@ class CitadosBorrados
      */
     public static function marcar(int $idSolicitud, string $idCitado, ?string $motivo): ?string
     {
-        if (self::restantes($idSolicitud) <= 1) {
+        // Marcar otra vez el mismo citado (doble clic, reenviar el formulario) no es
+        // quitar otro: ya no cuenta en restantes() y daría un "es el único" falso.
+        $esNuevo = str_starts_with($idCitado, 'new_');
+        $nuevos = session(self::SESION_NUEVOS, []);
+        $yaMarcado = $esNuevo
+            ? ! collect($nuevos)->contains(fn ($c) => ($c['id'] ?? null) === $idCitado)
+            : in_array($idCitado, array_map('strval', session(self::SESION_IDS, [])), true);
+
+        if (! $yaMarcado && self::restantes($idSolicitud) <= 1) {
             return self::MENSAJE_ULTIMO;
         }
 
         // Citado agregado en esta edición: todavía no está en la base, sólo se quita de la sesión.
-        if (str_starts_with($idCitado, 'new_')) {
+        if ($esNuevo) {
             $nuevos = array_values(array_filter(
-                session(self::SESION_NUEVOS, []),
+                $nuevos,
                 fn ($c) => ($c['id'] ?? null) !== $idCitado
             ));
             session([self::SESION_NUEVOS => $nuevos]);
