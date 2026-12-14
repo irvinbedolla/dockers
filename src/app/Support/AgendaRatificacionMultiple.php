@@ -65,7 +65,9 @@ class AgendaRatificacionMultiple
                     continue;
                 }
                 $ocupadas = HorarioCitas::citasQueOcupan($sede, self::TRAMITE, false)->where('fecha', $f)->where('hora', $hora)->count();
-                $libres = $modulos->filter(fn (Modulo $m) => ! $m->enComida($hora) && AsignadorModulos::choque($m, $f, $hora) === null)
+                // Horario bloqueado en el calendario de su persona (el día entero ya lo quita modulos()).
+                $libres = $modulos->filter(fn (Modulo $m) => ! $m->enComida($hora) && AsignadorModulos::choque($m, $f, $hora) === null
+                        && ! $m->bloqueadoEl($f, $hora, (int) $config->duracion))
                     ->unique(fn (Modulo $m) => $m->user_id)
                     ->sortBy(fn (Modulo $m) => [$carga[$m->user_id] ?? 0, $m->recibe(self::TRAMITE) ? 0 : 1])->values();
                 $cupo = min(self::POR_HORARIO, max(0, HorarioCitas::capacidad($config, $hora) - $ocupadas), $libres->count());

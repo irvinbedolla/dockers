@@ -161,6 +161,28 @@
         .md-bloqueos__form label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--tn-suave); }
         .md-bloqueos__motivo { flex: 1 1 180px; font-size: 12.5px; }
         .md-bloqueos__form .md-linea__nota { flex-basis: 100%; }
+        /* Bloqueo por horas: modo (día completo / por horas) y rejilla de horarios del módulo. */
+        .md-bloqueos__modo { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+        .md-bloqueos__modo label { font-weight: 600; color: var(--tn-tinta); }
+        .md-bloqueos__campos { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 0; margin: 0; padding: 0; min-width: 0; }
+        .md-bloqueos__campos[disabled] { display: none; }
+        .md-horas { flex-basis: 100%; }
+        .md-horas__grupo { font-size: 12px; font-weight: 700; color: var(--tn-suave); margin: 4px 0 3px; display: flex; gap: 8px; align-items: center; }
+        .md-horas__grupo button { font-size: 11.5px; }
+        .md-horas__lista { display: flex; flex-wrap: wrap; gap: 5px; }
+        .md-hora { position: relative; margin: 0 !important; }
+        .md-hora input { position: absolute; opacity: 0; pointer-events: none; }
+        .md-hora span { display: inline-block; padding: 3px 8px; border: 1px solid #CBD5D5; border-radius: 999px; background: #fff; font-size: 12px; font-weight: 600; color: var(--tn-tinta); cursor: pointer; user-select: none; }
+        .md-hora input:checked + span { background: #8C1D40; border-color: #8C1D40; color: #fff; }
+        .md-hora input:focus-visible + span { outline: 2px solid #496163; outline-offset: 1px; }
+        .md-hora input:disabled + span { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+        .md-bloq__hora { font-weight: 700; }
+        /* Diálogo "Reasignar antes de bloquear". */
+        .md-breasig__cita { border: 1px solid #E3E8E8; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+        .md-breasig__cita.is-lista { border-color: #496163; }
+        .md-breasig__cab { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+        .md-breasig__cab small { font-weight: 600; color: var(--tn-suave, #5E6E6F); }
+        .md-breasig__nadie { color: #B4530F; font-size: 13px; margin: 0; }
         /* .d-flex lleva !important: sin esto el aviso no se oculta. */
         #mdAvisoPausa[hidden] { display: none !important; }
         .md-linea__modo { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12.5px; color: var(--tn-suave); }
@@ -507,9 +529,11 @@
                             @if ($bloqueosMigrado && $modulo->user_id)
                                 @php
                                     $susBloqueos = $bloqueos->get((int) $modulo->user_id, collect());
-                                    $vistaBloqueada = $susBloqueos->contains(fn ($b) => $b->fecha->toDateString() === $fecha);
+                                    $vistaBloqueada = $susBloqueos->contains(fn ($b) => $b->fecha->toDateString() === $fecha && $b->esDiaEntero());
+                                    $vistaHoras = ! $vistaBloqueada && $susBloqueos->contains(fn ($b) => $b->fecha->toDateString() === $fecha);
+                                    $horariosBloqueo = $porHorasMigrado ? \App\Support\BloqueoHorarios::horarios($modulo) : [];
                                 @endphp
-                                {{-- Días bloqueados en el calendario de su persona: esos días no recibe citas
+                                {{-- Días u horarios bloqueados en el calendario de su persona: ahí no recibe citas
                                      (en línea ni ventanilla) ni reasignaciones. App\Models\BloqueoCita. --}}
                                 <div class="md-linea md-bloqueos {{ $vistaBloqueada ? 'is-pausa' : ($susBloqueos->isNotEmpty() ? 'is-programada' : '') }}">
                                     <div class="md-bloqueos__cab">
@@ -517,34 +541,41 @@
                                         <span class="md-linea__nota">
                                             @if ($vistaBloqueada)
                                                 Este día está bloqueado: no recibe citas ni reasignaciones
+                                            @elseif ($vistaHoras)
+                                                Este día tiene horarios bloqueados: en esas horas no recibe citas ni reasignaciones
                                             @elseif ($susBloqueos->isEmpty())
                                                 Ninguno: recibe citas todos los días
                                             @else
-                                                Esos días no recibe citas en línea ni de ventanilla, ni reasignaciones
+                                                En lo bloqueado no recibe citas en línea ni de ventanilla, ni reasignaciones
                                             @endif
                                         </span>
                                         <button type="button" class="btn btn-sm btn-link p-0 ms-auto md-bloqueos__abrir" data-bloq-abrir>
-                                            <i class="bi bi-plus-lg"></i> Bloquear días
+                                            <i class="bi bi-plus-lg"></i> Bloquear
                                         </button>
                                     </div>
                                     @if ($susBloqueos->isNotEmpty())
                                         <div class="md-bloqueos__dias">
                                             @foreach ($susBloqueos as $b)
+                                                @php $rango = $b->rangoTexto(); @endphp
                                                 <form method="POST" action="{{ route('modulos.bloqueos.quitar', $modulo) }}" class="md-bloq {{ $b->fecha->toDateString() === $fecha ? 'is-hoy' : '' }}"
                                                       title="{{ $b->motivo ? 'Motivo: '.$b->motivo : 'Sin motivo' }}">
                                                     @csrf
                                                     @method('DELETE')
                                                     <input type="hidden" name="fecha_vista" value="{{ $fecha }}">
                                                     <input type="hidden" name="origen_vista" value="{{ $origen }}">
-                                                    <input type="hidden" name="fecha" value="{{ $b->fecha->toDateString() }}">
-                                                    <span>{{ \Illuminate\Support\Str::ucfirst($b->fecha->locale('es')->isoFormat('ddd D MMM')) }}@if ($b->motivo)<small> · {{ \Illuminate\Support\Str::limit($b->motivo, 22) }}</small>@endif</span>
-                                                    <button type="submit" aria-label="Desbloquear {{ $b->fecha->format('d/m/Y') }}" title="Desbloquear este día">&times;</button>
+                                                    @if ($rango)
+                                                        <input type="hidden" name="id" value="{{ $b->id }}">
+                                                    @else
+                                                        <input type="hidden" name="fecha" value="{{ $b->fecha->toDateString() }}">
+                                                    @endif
+                                                    <span>{{ \Illuminate\Support\Str::ucfirst($b->fecha->locale('es')->isoFormat('ddd D MMM')) }}@if ($rango) <span class="md-bloq__hora">{{ $rango }}</span>@endif @if ($b->motivo)<small> · {{ \Illuminate\Support\Str::limit($b->motivo, 22) }}</small>@endif</span>
+                                                    <button type="submit" aria-label="Desbloquear {{ $b->fecha->format('d/m/Y') }}{{ $rango ? ' '.$rango : '' }}" title="{{ $rango ? 'Desbloquear este horario' : 'Desbloquear este día' }}">&times;</button>
                                                 </form>
                                             @endforeach
                                             @if ($susBloqueos->count() > 1)
                                                 <form method="POST" action="{{ route('modulos.bloqueos.quitar', $modulo) }}" class="d-inline"
-                                                      data-confirmar="¿Quitar todos sus días bloqueados?"
-                                                      data-confirmar-texto="{{ $nombreBonito(optional($modulo->persona)->name ?? $modulo->nombre) }} volverá a recibir citas esos días."
+                                                      data-confirmar="¿Quitar todos sus bloqueos?"
+                                                      data-confirmar-texto="{{ $nombreBonito(optional($modulo->persona)->name ?? $modulo->nombre) }} volverá a recibir citas esos días y horarios."
                                                       data-confirmar-boton="Sí, quitarlos">
                                                     @csrf
                                                     @method('DELETE')
@@ -556,18 +587,55 @@
                                             @endif
                                         </div>
                                     @endif
-                                    <form method="POST" action="{{ route('modulos.bloqueos.guardar', $modulo) }}" class="md-bloqueos__form" data-bloq-form hidden>
+                                    {{-- Al enviar, primero se pregunta al servidor si ya tiene citas ahí
+                                         (modulos.bloqueos.verificar): si tiene, hay que reasignarlas antes. --}}
+                                    <form method="POST" action="{{ route('modulos.bloqueos.guardar', $modulo) }}" class="md-bloqueos__form" data-bloq-form hidden
+                                          data-verificar="{{ route('modulos.bloqueos.verificar', $modulo) }}"
+                                          data-persona="{{ $nombreBonito(optional($modulo->persona)->name ?? $modulo->nombre) }}">
                                         @csrf
                                         <input type="hidden" name="fecha_vista" value="{{ $fecha }}">
                                         <input type="hidden" name="origen_vista" value="{{ $origen }}">
-                                        <label>Desde <input type="date" class="form-control form-control-sm md-linea__fecha" name="bloqueo_desde" min="{{ $hoy }}" required data-bloq-desde></label>
-                                        <label>Hasta <input type="date" class="form-control form-control-sm md-linea__fecha" name="bloqueo_hasta" min="{{ $hoy }}" data-bloq-hasta></label>
-                                        <input type="text" class="form-control form-control-sm md-bloqueos__motivo" name="bloqueo_motivo" maxlength="120" placeholder="Motivo (vacaciones, permiso…)">
+                                        @if ($horariosBloqueo)
+                                            <div class="md-bloqueos__modo" role="radiogroup" aria-label="Qué se bloquea">
+                                                <label><input type="radio" name="bloqueo_modo" value="dia" checked data-bloq-modo> Día completo</label>
+                                                <label><input type="radio" name="bloqueo_modo" value="horas" data-bloq-modo> Por horas</label>
+                                            </div>
+                                        @endif
+                                        <fieldset class="md-bloqueos__campos" data-bloq-campos="dia">
+                                            <label>Desde <input type="date" class="form-control form-control-sm md-linea__fecha" name="bloqueo_desde" min="{{ $hoy }}" required data-bloq-desde></label>
+                                            <label>Hasta <input type="date" class="form-control form-control-sm md-linea__fecha" name="bloqueo_hasta" min="{{ $hoy }}" data-bloq-hasta></label>
+                                        </fieldset>
+                                        @if ($horariosBloqueo)
+                                            <fieldset class="md-bloqueos__campos" data-bloq-campos="horas" disabled>
+                                                <label>Día <input type="date" class="form-control form-control-sm md-linea__fecha" name="bloqueo_fecha" min="{{ $hoy }}" required data-bloq-fecha data-hoy="{{ $hoy }}"></label>
+                                                <div class="md-horas" data-bloq-horas>
+                                                    @foreach ($horariosBloqueo as $g)
+                                                        <div class="md-horas__grupo">
+                                                            <span>{{ $g['etiqueta'] }}</span>
+                                                            <button type="button" class="btn btn-link btn-sm p-0" data-bloq-todas>Todas</button>
+                                                        </div>
+                                                        <div class="md-horas__lista">
+                                                            @foreach ($g['horas'] as $h)
+                                                                <label class="md-hora" title="De {{ $h['inicio'] }} a {{ $h['fin'] }}">
+                                                                    <input type="checkbox" name="bloqueo_horas[]" value="{{ $h['inicio'] }}-{{ $h['fin'] }}" data-inicio="{{ $h['inicio'] }}">
+                                                                    <span>{{ $h['inicio'] }}</span>
+                                                                </label>
+                                                            @endforeach
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                            </fieldset>
+                                        @endif
+                                        <input type="text" class="form-control form-control-sm md-bloqueos__motivo" name="bloqueo_motivo" maxlength="120" placeholder="Motivo (vacaciones, permiso, cita médica…)">
                                         <div class="md-linea__acciones">
                                             <button type="submit" class="btn btn-sm btn-dark" data-bloq-enviar>Bloquear</button>
                                             <button type="button" class="btn btn-sm btn-link p-0" data-bloq-cancelar>Cancelar</button>
                                         </div>
-                                        <span class="md-linea__nota">Sin "Hasta" se bloquea sólo ese día. Sábados y domingos no cuentan. Lo ya agendado esos días no se mueve solo.</span>
+                                        <span class="md-linea__nota">
+                                            Día completo: sin "Hasta" se bloquea sólo ese día; sábados y domingos no cuentan.
+                                            @if ($horariosBloqueo) Por horas: los horarios de citas de los trámites de este módulo. @endif
+                                            Si ya tiene citas ahí, primero hay que reasignarlas a alguien más.
+                                        </span>
                                     </form>
                                 </div>
                             @endif
@@ -755,6 +823,31 @@
         'urlReasignar'  => route('modulos.reasignar', ['id' => '__ID__']),
         'camposOcultos' => ['fecha_vista' => $fecha, 'origen_vista' => $origen],
     ])
+
+    {{-- Reasignar antes de bloquear: las citas que ya tiene en lo que se bloquea. Cada una
+         necesita a quién pasar; hasta entonces no se puede confirmar el bloqueo. --}}
+    @push('modals')
+        <div class="modal fade" id="mdModalBloqueoReasignar" tabindex="-1" aria-labelledby="mdBloqReasigTitulo" aria-hidden="true" data-bs-backdrop="static">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="mdBloqReasigTitulo">Reasignar citas antes de bloquear</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-3" id="mdBloqReasigResumen"></p>
+                        <div id="mdBloqReasigCitas"></div>
+                        <p class="small mb-0" id="mdBloqReasigNota" style="color: var(--tn-suave, #5E6E6F);"></p>
+                    </div>
+                    <div class="modal-footer">
+                        <span class="small me-auto" id="mdBloqReasigFaltan" style="color: #B4530F;"></span>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn tn-boton-dorado" id="mdBloqReasigConfirmar" disabled>Reasignar y bloquear</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endpush
 @endsection
 
 @section('scripts')
@@ -1094,7 +1187,10 @@
             if (!caja) { return; }
             var form = caja.querySelector('[data-bloq-form]');
             form.hidden = !!cancelar;
-            if (abrir) { var d = form.querySelector('[data-bloq-desde]'); try { d.focus(); d.showPicker && d.showPicker(); } catch (err) {} }
+            if (abrir) {
+                var d = form.querySelector('[data-bloq-campos]:not([disabled]) input[type=date]');
+                try { d.focus(); d.showPicker && d.showPicker(); } catch (err) {}
+            }
         });
         document.addEventListener('change', function (e) {
             if (!e.target.matches('[data-bloq-desde]')) { return; }
@@ -1102,6 +1198,258 @@
             hasta.min = e.target.value || hasta.min;
             if (hasta.value && hasta.value < e.target.value) { hasta.value = e.target.value; }
         });
+
+        // Modo "Día completo" / "Por horas": sólo se envían (y se validan) los campos del modo elegido.
+        document.addEventListener('change', function (e) {
+            if (!e.target.matches('[data-bloq-modo]')) { return; }
+            var form = e.target.closest('form');
+            form.querySelectorAll('[data-bloq-campos]').forEach(function (f) {
+                f.disabled = f.getAttribute('data-bloq-campos') !== e.target.value;
+            });
+        });
+
+        // Por horas, hoy: los horarios que ya empezaron no se ofrecen.
+        function horasPasadas(form) {
+            var fecha = form.querySelector('[data-bloq-fecha]');
+            if (!fecha) { return; }
+            var ahora = new Date();
+            var hhmm = ('0' + ahora.getHours()).slice(-2) + ':' + ('0' + ahora.getMinutes()).slice(-2);
+            var esHoy = fecha.value && fecha.value === fecha.getAttribute('data-hoy');
+            form.querySelectorAll('[data-bloq-horas] input[type=checkbox]').forEach(function (c) {
+                c.disabled = esHoy && c.getAttribute('data-inicio') < hhmm;
+                if (c.disabled) { c.checked = false; }
+            });
+        }
+        document.addEventListener('change', function (e) {
+            if (e.target.matches('[data-bloq-fecha]')) { horasPasadas(e.target.closest('form')); }
+        });
+        // "Todas": marca (o desmarca, si ya estaban todas) los horarios del grupo.
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-bloq-todas]');
+            if (!b) { return; }
+            var lista = b.closest('.md-horas__grupo').nextElementSibling;
+            var casillas = Array.prototype.filter.call(lista.querySelectorAll('input[type=checkbox]'), function (c) { return !c.disabled; });
+            var todas = casillas.every(function (c) { return c.checked; });
+            casillas.forEach(function (c) { c.checked = !todas; });
+        });
+
+        // Bloquear: primero se pregunta al servidor si ya tiene citas en lo que se bloquea.
+        // Si no tiene, se guarda. Si tiene, se avisa (Aceptar / Cancelar) y, al aceptar,
+        // hay que elegir a quién pasar cada una; sin eso no se guarda el bloqueo.
+        (function () {
+            var TEXTOS = {
+                actual: 'Aquí está ahora',
+                libre: 'Libre a esa hora',
+                ocupado: 'Ocupado: ',
+                comida: 'Hora de comida',
+                inactivo: 'Módulo inactivo',
+                pausa: 'En pausa: no recibe citas nuevas',
+                sin_reasignar: 'No acepta reasignaciones para esa fecha',
+                sin_retorno: 'No acepta citas reasignadas («Retornar» apagado)',
+                bloqueado: 'Tiene bloqueado ese día u horario en su calendario',
+                sin_persona: 'Sin persona asignada',
+                misma_persona: 'Es la misma persona a la que se le bloquea'
+            };
+            var modalEl = document.getElementById('mdModalBloqueoReasignar');
+            var confirmar = document.getElementById('mdBloqReasigConfirmar');
+            var formActual = null;
+
+            function el(tag, clase, texto) {
+                var n = document.createElement(tag);
+                if (clase) { n.className = clase; }
+                if (texto !== undefined && texto !== null) { n.textContent = texto; }
+                return n;
+            }
+            function boton(form) { return form.querySelector('[data-bloq-enviar]'); }
+            function ocupado(form, si, texto) {
+                var b = boton(form);
+                b.disabled = si;
+                b.innerHTML = si ? '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> ' + texto : 'Bloquear';
+            }
+            function avisar(titulo, texto) {
+                if (typeof Swal === 'undefined') { window.alert(titulo + (texto ? '\n' + texto : '')); return; }
+                Swal.fire({ icon: 'error', title: titulo, text: texto || '', confirmButtonColor: '#496163' });
+            }
+            function guardar(form) {
+                form.dataset.verificado = '1';
+                ocupado(form, false);
+                form.requestSubmit(boton(form));
+            }
+            function lineaCita(c) {
+                return c.folio + ' · ' + c.fecha + ' ' + c.hora + ' · ' + c.tipo + ' · ' + (c.solicitante || 'Sin nombre');
+            }
+
+            document.addEventListener('submit', function (e) {
+                var form = e.target;
+                if (!form.matches || !form.matches('[data-bloq-form]') || form.dataset.verificado === '1') { return; }
+                e.preventDefault();
+                e.stopPropagation();
+
+                if (!form.reportValidity()) { return; }
+                var porHoras = form.querySelector('[data-bloq-modo]:checked');
+                if (porHoras && porHoras.value === 'horas' && !form.querySelector('[data-bloq-horas] input:checked')) {
+                    avisar('Elige al menos un horario', 'Marca los horarios en que no va a estar.');
+                    return;
+                }
+                form.querySelectorAll('input[name^="reasignar["]').forEach(function (i) { i.remove(); });
+
+                ocupado(form, true, 'Revisando…');
+                fetch(form.getAttribute('data-verificar'), {
+                    method: 'POST',
+                    body: new FormData(form),
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
+                })
+                    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+                    .then(function (res) {
+                        if (!res.ok) {
+                            var errores = res.j.errors ? Object.values(res.j.errors).map(function (v) { return v[0]; }).join(' ') : '';
+                            ocupado(form, false);
+                            avisar('No se puede bloquear', errores || res.j.message || 'Recarga la página e intenta de nuevo.');
+                            return;
+                        }
+                        if (!res.j.conflictos || !res.j.conflictos.length) { guardar(form); return; }
+                        advertir(form, res.j);
+                    })
+                    .catch(function () {
+                        ocupado(form, false);
+                        avisar('No se pudo revisar', 'Revisa tu conexión e intenta de nuevo.');
+                    });
+            }, true);
+
+            // Primero el aviso: qué citas ya tiene y que, para seguir, hay que reasignarlas.
+            function advertir(form, datos) {
+                var n = datos.conflictos.length;
+                var cuerpo = el('div', 'text-start');
+                cuerpo.appendChild(el('p', null, form.getAttribute('data-persona') + ' ya tiene ' + (n === 1 ? 'una cita' : n + ' citas')
+                    + ' en lo que quieres bloquear (' + datos.texto + '):'));
+                var ul = el('ul', 'small');
+                datos.conflictos.forEach(function (c) { ul.appendChild(el('li', null, lineaCita(c))); });
+                cuerpo.appendChild(ul);
+                cuerpo.appendChild(el('p', 'mb-0', 'Si deseas continuar, ' + (n === 1 ? 'esa cita se debe' : 'esas citas se deben')
+                    + ' reasignar a alguien más. Al aceptar eliges a quién; el bloqueo se guarda sólo cuando todas tengan a quién pasar.'));
+
+                var seguir = function () { abrirReasignar(form, datos); };
+                var cancelar = function () { ocupado(form, false); };
+                if (typeof Swal === 'undefined') {
+                    if (window.confirm(cuerpo.textContent)) { seguir(); } else { cancelar(); }
+                    return;
+                }
+                Swal.fire({
+                    icon: 'warning',
+                    title: n === 1 ? 'Ya tiene una cita ahí' : 'Ya tiene ' + n + ' citas ahí',
+                    html: cuerpo,
+                    showCancelButton: true,
+                    confirmButtonText: 'Aceptar',
+                    cancelButtonText: 'Cancelar',
+                    reverseButtons: true,
+                    focusCancel: true,
+                    confirmButtonColor: '#496163'
+                }).then(function (r) { if (r.isConfirmed) { seguir(); } else { cancelar(); } });
+            }
+
+            // Luego, a quién pasar cada cita (las mismas opciones de "Reasignar módulo").
+            function abrirReasignar(form, datos) {
+                formActual = form;
+                var caja = document.getElementById('mdBloqReasigCitas');
+                caja.textContent = '';
+                document.getElementById('mdBloqReasigResumen').textContent = 'Elige a quién pasar cada cita. Después se bloquea '
+                    + datos.texto + ' a ' + form.getAttribute('data-persona') + '.';
+                document.getElementById('mdBloqReasigNota').textContent = datos.conflictos.some(function (c) { return c.linea; })
+                    ? 'A las citas en línea se les reenvía el acuse actualizado a su correo.' : '';
+
+                datos.conflictos.forEach(function (c) {
+                    var bloque = el('div', 'md-breasig__cita');
+                    bloque.setAttribute('data-cita', c.id);
+                    bloque.setAttribute('data-cuando', c.fecha + ' ' + c.hora);
+                    var cab = el('div', 'md-breasig__cab', c.folio + ' · ' + (c.solicitante || 'Sin nombre') + ' ');
+                    cab.appendChild(el('small', null, c.tipo + ' · ' + c.fecha + ' a las ' + c.hora));
+                    bloque.appendChild(cab);
+
+                    var hayLibre = false;
+                    (datos.opciones[c.id] || []).forEach(function (op) {
+                        if (op.estado === 'actual') { return; }
+                        var elegible = op.estado === 'libre';
+                        hayLibre = hayLibre || elegible;
+                        var etiqueta = el('label', 'md-opcion' + (elegible ? '' : ' is-bloqueada'));
+                        var radio = el('input', 'form-check-input');
+                        radio.type = 'radio';
+                        radio.name = 'br_' + c.id;
+                        radio.value = op.id;
+                        radio.disabled = !elegible;
+                        radio.setAttribute('data-libre', elegible ? '1' : '0');
+                        var cuerpo = el('span');
+                        cuerpo.appendChild(el('span', 'md-opcion__titulo d-block', op.nombre + (op.persona ? ' · ' + op.persona : '')));
+                        cuerpo.appendChild(el('span', 'md-opcion__nota ' + (elegible ? 'md-opcion__nota--ok' : 'md-opcion__nota--mal'), (TEXTOS[op.estado] || op.estado) + (op.choque || '')));
+                        if (elegible && op.quitaExcepcion) {
+                            cuerpo.appendChild(el('span', 'md-opcion__nota md-opcion__nota--mal', 'Módulo de apoyo: deja de ser caso de excepción y queda como cita normal.'));
+                        }
+                        if (elegible && !op.recibe) {
+                            cuerpo.appendChild(el('span', 'md-opcion__nota md-opcion__nota--mal', 'Normalmente no recibe ' + c.tipo + '.'));
+                        }
+                        etiqueta.appendChild(radio);
+                        etiqueta.appendChild(cuerpo);
+                        bloque.appendChild(etiqueta);
+                    });
+                    if (!hayLibre) {
+                        bloque.appendChild(el('p', 'md-breasig__nadie', 'Nadie más está libre a esa hora: mientras tenga esta cita no se puede bloquear este horario.'));
+                    }
+                    caja.appendChild(bloque);
+                });
+
+                revisar();
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+
+            // Una persona no puede recibir dos citas a la misma hora: lo que eligió una cita
+            // se apaga en las otras de ese mismo horario. Confirmar, sólo con todas elegidas.
+            function revisar() {
+                var bloques = Array.prototype.slice.call(document.querySelectorAll('#mdBloqReasigCitas [data-cita]'));
+                var tomados = {};
+                bloques.forEach(function (b) {
+                    var sel = b.querySelector('input:checked');
+                    if (sel) { (tomados[b.getAttribute('data-cuando')] = tomados[b.getAttribute('data-cuando')] || []).push({ cita: b.getAttribute('data-cita'), modulo: sel.value }); }
+                });
+                var faltan = 0;
+                bloques.forEach(function (b) {
+                    var cuando = b.getAttribute('data-cuando');
+                    b.querySelectorAll('input[type=radio]').forEach(function (r) {
+                        var deOtra = (tomados[cuando] || []).some(function (t) { return t.modulo === r.value && t.cita !== b.getAttribute('data-cita'); });
+                        r.disabled = r.getAttribute('data-libre') !== '1' || deOtra;
+                        if (r.disabled) { r.checked = false; }
+                    });
+                    var lista = !!b.querySelector('input:checked');
+                    b.classList.toggle('is-lista', lista);
+                    if (!lista) { faltan++; }
+                });
+                confirmar.disabled = faltan > 0;
+                document.getElementById('mdBloqReasigFaltan').textContent = faltan
+                    ? (faltan === 1 ? 'Falta elegir a quién pasar 1 cita.' : 'Falta elegir a quién pasar ' + faltan + ' citas.') : '';
+            }
+            modalEl.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { revisar(); } });
+
+            confirmar.addEventListener('click', function () {
+                if (!formActual || confirmar.disabled) { return; }
+                var form = formActual;
+                document.querySelectorAll('#mdBloqReasigCitas [data-cita]').forEach(function (b) {
+                    var sel = b.querySelector('input:checked');
+                    var oculto = el('input');
+                    oculto.type = 'hidden';
+                    oculto.name = 'reasignar[' + b.getAttribute('data-cita') + ']';
+                    oculto.value = sel.value;
+                    form.appendChild(oculto);
+                });
+                formActual = null;
+                confirmar.disabled = true;
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                guardar(form);
+            });
+            // Cerrar sin confirmar: no se guarda nada.
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                if (formActual) { ocupado(formActual, false); formActual = null; }
+            });
+        })();
+
         document.addEventListener('submit', function (e) {
             var form = e.target;
             // Bloquear / quitar: un solo envío. El botón queda con loader hasta que recarga la página.

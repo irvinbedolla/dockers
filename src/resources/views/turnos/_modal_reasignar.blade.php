@@ -78,7 +78,7 @@
                 pausa:       'En pausa: no recibe citas nuevas',
                 sin_reasignar: 'No acepta reasignaciones para esa fecha',
                 sin_retorno: 'No acepta citas reasignadas («Retornar» apagado)',
-                bloqueado: 'Tiene ese día bloqueado en su calendario',
+                bloqueado: 'Tiene bloqueado ese día u horario en su calendario',
                 sin_persona: 'Sin persona asignada'
             };
 

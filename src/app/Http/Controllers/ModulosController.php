@@ -7,7 +7,9 @@ use App\Models\Modulo;
 use App\Models\Recepcion;
 use App\Models\User;
 use App\Support\AsignadorModulos;
+use App\Support\BloqueoHorarios;
 use App\Support\Especialidades;
+use App\Support\FolioCita;
 use App\Support\LimiteCitas;
 use App\Support\ReasignacionCita;
 use App\Support\Recepcion as RecepcionRoles;
@@ -15,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -132,6 +135,7 @@ class ModulosController extends Controller
             'reasignacionMigrada' => Modulo::reasignacionMigrada(),
             // "Días bloqueados" de cada tarjeta (App\Models\BloqueoCita), por persona.
             'bloqueosMigrado' => BloqueoCita::migrado(),
+            'porHorasMigrado' => BloqueoCita::porHorasMigrado(),
             'bloqueos'        => BloqueoCita::proximos($modulos->pluck('user_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all()),
             'excepcionSinModulo' => AsignadorModulos::hayModulosExcepcion($sede) ? self::excepcionSinModulo($sede)->count() : 0,
             'sinEnLinea'     => $enLineaMigrado ? self::tramitesEnPausa($sede, 'linea', $modulos) : [],
@@ -216,38 +220,196 @@ class ModulosController extends Controller
      * misma la solicitud (FormatoExcepcion::siguientesPosibles).
      */
     /**
-     * "Días bloqueados" en la tarjeta del módulo: bloquea un día o un rango
-     * (sin sábados ni domingos) en el calendario de su persona. Esos días no
-     * se le asignan citas en línea ni de ventanilla ni se le mueven citas.
-     * Las que ya tiene agendadas esos días no se mueven solas: se avisa.
+     * "Días bloqueados" en la tarjeta del módulo. Dos modos:
+     *  - dia:   un día o un rango (sin sábados ni domingos), el día entero.
+     *  - horas: un día y uno o varios de sus horarios (los de Horarios de
+     *           citas de los trámites del módulo, BloqueoHorarios::horarios).
+     * En lo bloqueado no se le asignan citas en línea ni de ventanilla ni se
+     * le mueven citas.
+     *
+     * Si la persona ya tiene citas en lo que se bloquea, no se guarda hasta
+     * que cada una tenga a quién pasar (reasignar[id_cita] = id_modulo): se
+     * mueven y se guarda el bloqueo en la misma transacción, todo o nada.
+     * La pantalla las pregunta antes con verificarBloqueo().
      */
     public function bloquearDias(Request $request, Modulo $modulo)
     {
+        $leido = $this->leerBloqueo($request, $modulo);
+        if (is_string($leido)) {
+            return $this->volver($request, $modulo->delegacion)->with('error', $leido);
+        }
+        ['dias' => $dias, 'rangos' => $rangos, 'motivo' => $motivo] = $leido;
+
+        $elegidos = collect((array) $request->input('reasignar', []))
+            ->filter(fn ($m, $c) => ctype_digit((string) $c) && ctype_digit((string) $m))
+            ->mapWithKeys(fn ($m, $c) => [(int) $c => (int) $m]);
+
+        $movidas = [];
+        try {
+            DB::transaction(function () use ($modulo, $dias, $rangos, $motivo, $elegidos, $request, &$movidas) {
+                // Se vuelven a buscar con candado: lo que se vio en el diálogo pudo cambiar.
+                $conflictos = BloqueoHorarios::conflictos($modulo, $dias, $rangos, true);
+                $faltan = $conflictos->reject(fn ($c) => $elegidos->has($c->id));
+                if ($faltan->isNotEmpty()) {
+                    throw new \DomainException(($faltan->count() === 1 ? 'Ya tiene la cita ' : 'Ya tiene las citas ')
+                        .$faltan->map(fn ($c) => FolioCita::mostrar($c).' ('.$c->fecha->format('d/m').' '.substr($c->getRawOriginal('hora'), 0, 5).')')->implode(', ')
+                        .' en lo que se quiere bloquear. Hay que reasignarlas a alguien más antes de guardar el bloqueo.');
+                }
+
+                foreach ($conflictos as $cita) {
+                    $destino = Modulo::find($elegidos[$cita->id]);
+                    if (! $destino || (int) $destino->user_id === (int) $modulo->user_id) {
+                        throw new \DomainException('La cita '.FolioCita::mostrar($cita).' tiene que pasar a otra persona, no a la que se le bloquea el horario.');
+                    }
+                    $r = ReasignacionCita::mover($cita, $destino, $request->user()->id, false);
+                    if ($r['error']) {
+                        throw new \DomainException('No se pudo mover la cita '.FolioCita::mostrar($cita).': '.$r['error'].' No se guardó nada.');
+                    }
+                    $movidas[] = ['cita' => $cita, 'antes' => $r['antes'], 'era_excepcion' => $r['era_excepcion'], 'aviso' => $r['success']];
+                }
+
+                $this->guardarBloqueo($modulo, $dias, $rangos, $motivo, $request->user()->id);
+            });
+        } catch (\DomainException $e) {
+            BloqueoCita::olvidar();
+
+            return $this->volver($request, $modulo->delegacion)->with('error', $e->getMessage());
+        }
+        BloqueoCita::olvidar();
+
+        Log::info('Bloqueo de calendario (citas)', [
+            'modulo' => $modulo->id, 'persona' => $modulo->user_id, 'dias' => $dias,
+            'horas' => $rangos ? array_map(fn ($r) => $r['inicio'].'-'.$r['fin'], $rangos) : 'dia',
+            'motivo' => $motivo, 'reasignadas' => array_map(fn ($m) => $m['cita']->id, $movidas), 'por' => $request->user()->id,
+        ]);
+
+        // Los acuses de las citas en línea que se movieron, ya confirmado todo.
+        $sinCorreo = [];
+        foreach ($movidas as $m) {
+            if (ReasignacionCita::avisarPorCorreo($m['cita'], $m['antes'], $m['era_excepcion']) === false) {
+                $sinCorreo[] = FolioCita::mostrar($m['cita']);
+            }
+        }
+
+        $persona = optional($modulo->persona)->name ?? $modulo->nombre;
+        $texto = self::textoBloqueo($dias, $rangos);
+        $respuesta = $this->volver($request, $modulo->delegacion)
+            ->with('success', "Se bloqueó {$texto} a {$persona}: no recibe citas en línea ni de ventanilla, ni reasignaciones."
+                .($movidas ? ' '.(count($movidas) === 1 ? 'Se reasignó 1 cita' : 'Se reasignaron '.count($movidas).' citas').': '.collect($movidas)->pluck('aviso')->implode(' ') : ''));
+
+        return $sinCorreo
+            ? $respuesta->with('warning', 'No se pudo enviar el acuse actualizado de '.implode(', ', $sinCorreo).'. Avísales por teléfono.')
+            : $respuesta;
+    }
+
+    /**
+     * Antes de bloquear (fetch desde la tarjeta): las citas que la persona ya
+     * tiene en lo que se quiere bloquear y, para cada una, a qué módulos se
+     * puede pasar (las mismas opciones del diálogo "Reasignar módulo").
+     */
+    public function verificarBloqueo(Request $request, Modulo $modulo)
+    {
+        $leido = $this->leerBloqueo($request, $modulo);
+        if (is_string($leido)) {
+            return response()->json(['message' => $leido], 422);
+        }
+
+        $conflictos = BloqueoHorarios::conflictos($modulo, $leido['dias'], $leido['rangos']);
+        $opciones = $conflictos->isEmpty() ? [] : ReasignacionCita::opciones($conflictos->map(fn (Recepcion $c) => (object) [
+            'id' => $c->id, 'delegacion' => $c->delegacion, 'fecha' => $c->fecha->format('Y-m-d'), 'hora' => $c->getRawOriginal('hora'),
+            'hora_fin' => $c->getRawOriginal('hora_fin'), 'estatus' => $c->estatus, 'tipo' => $c->tipo, 'exepcion' => $c->exepcion,
+            'modulo_id' => $c->modulo_id, 'lugar_auxiliar' => $c->lugar_auxiliar, 'auxiliar' => $c->auxiliar,
+        ]));
+
+        // Otro módulo de la misma persona no sirve: a ella es a quien se le bloquea.
+        $deLaPersona = $modulo->user_id
+            ? Modulo::where('user_id', $modulo->user_id)->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : [$modulo->id];
+        foreach ($opciones as $id => $lista) {
+            $opciones[$id] = collect($lista)->map(function ($op) use ($deLaPersona) {
+                if (in_array((int) $op['id'], $deLaPersona, true) && $op['estado'] === 'libre') {
+                    $op['estado'] = 'misma_persona';
+                }
+
+                return $op;
+            })->values();
+        }
+
+        return response()->json([
+            'texto'      => self::textoBloqueo($leido['dias'], $leido['rangos']),
+            'persona'    => optional($modulo->persona)->name ?? $modulo->nombre,
+            'conflictos' => $conflictos->map(fn (Recepcion $c) => [
+                'id'          => $c->id,
+                'folio'       => FolioCita::mostrar($c),
+                'solicitante' => $c->solicitante,
+                'tipo'        => $c->tipo,
+                'fecha'       => Str::ucfirst($c->fecha->locale('es')->isoFormat('ddd D [de] MMM')),
+                'hora'        => substr($c->getRawOriginal('hora'), 0, 5),
+                'linea'       => $c->origen === 'linea',
+            ])->values(),
+            'opciones'   => $opciones,
+        ]);
+    }
+
+    /**
+     * Lee y valida el formulario de bloqueo. Regresa el mensaje de error
+     * (string) o ['dias' => [...], 'rangos' => null|[...], 'motivo' => ?string].
+     * Los errores de formato salen como ValidationException (422 en fetch).
+     */
+    private function leerBloqueo(Request $request, Modulo $modulo): array|string
+    {
         if (! BloqueoCita::migrado()) {
-            return $this->volver($request, $modulo->delegacion)
-                ->with('error', 'Falta correr la migración de días bloqueados (php artisan migrate).');
+            return 'Falta correr la migración de días bloqueados (php artisan migrate).';
         }
         if (! $modulo->user_id) {
-            return $this->volver($request, $modulo->delegacion)
-                ->with('error', "{$modulo->nombre} no tiene persona asignada: no hay a quién bloquearle días.");
+            return "{$modulo->nombre} no tiene persona asignada: no hay a quién bloquearle días.";
         }
 
         $hoy = Carbon::today()->toDateString();
-        $d = $request->validate([
+        $porHoras = $request->input('bloqueo_modo') === 'horas';
+        if ($porHoras && ! BloqueoCita::porHorasMigrado()) {
+            return 'Falta correr la migración del bloqueo por horas (php artisan migrate).';
+        }
+
+        $d = $request->validate($porHoras ? [
+            'bloqueo_fecha'   => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$hoy],
+            'bloqueo_horas'   => ['required', 'array', 'min:1'],
+            'bloqueo_horas.*' => ['string'],
+            'bloqueo_motivo'  => ['nullable', 'string', 'max:120'],
+        ] : [
             'bloqueo_desde'  => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$hoy],
             'bloqueo_hasta'  => ['nullable', 'date_format:Y-m-d', 'after_or_equal:bloqueo_desde'],
             'bloqueo_motivo' => ['nullable', 'string', 'max:120'],
         ], [
-            'bloqueo_desde.required'       => 'Elige el día que se bloquea.',
-            'bloqueo_desde.after_or_equal' => 'No se puede bloquear un día que ya pasó.',
-            'bloqueo_hasta.after_or_equal' => 'La fecha "hasta" no puede ser antes de "desde".',
+            'bloqueo_desde.required'        => 'Elige el día que se bloquea.',
+            'bloqueo_desde.after_or_equal'  => 'No se puede bloquear un día que ya pasó.',
+            'bloqueo_hasta.after_or_equal'  => 'La fecha "hasta" no puede ser antes de "desde".',
+            'bloqueo_fecha.required'        => 'Elige el día que se bloquea.',
+            'bloqueo_fecha.after_or_equal'  => 'No se puede bloquear un día que ya pasó.',
+            'bloqueo_horas.required'        => 'Elige al menos un horario.',
         ]);
+        $motivo = filled($d['bloqueo_motivo'] ?? null) ? trim($d['bloqueo_motivo']) : null;
+
+        if ($porHoras) {
+            $dia = Carbon::parse($d['bloqueo_fecha']);
+            if ($dia->isWeekend()) {
+                return 'Ese día es sábado o domingo: no hay citas que bloquear.';
+            }
+            $rangos = BloqueoHorarios::rangosElegidos($modulo, $d['bloqueo_horas']);
+            if (! $rangos) {
+                return 'Alguno de los horarios no es de este módulo. Recarga la página e intenta de nuevo.';
+            }
+            if (BloqueoCita::bloqueado((int) $modulo->user_id, $dia->toDateString())) {
+                return 'Ese día ya está bloqueado completo: no hace falta bloquear horas.';
+            }
+
+            return ['dias' => [$dia->toDateString()], 'rangos' => $rangos, 'motivo' => $motivo];
+        }
 
         $desde = Carbon::parse($d['bloqueo_desde']);
         $hasta = Carbon::parse($d['bloqueo_hasta'] ?? $d['bloqueo_desde']);
         if ($desde->diffInDays($hasta) >= BloqueoCita::MAX_DIAS) {
-            return $this->volver($request, $modulo->delegacion)
-                ->with('error', 'Se pueden bloquear hasta '.BloqueoCita::MAX_DIAS.' días de una vez.');
+            return 'Se pueden bloquear hasta '.BloqueoCita::MAX_DIAS.' días de una vez.';
         }
 
         $dias = [];
@@ -257,69 +419,89 @@ class ModulosController extends Controller
             }
         }
         if (! $dias) {
-            return $this->volver($request, $modulo->delegacion)
-                ->with('error', 'En esas fechas sólo hay sábado y domingo: no hay citas que bloquear.');
+            return 'En esas fechas sólo hay sábado y domingo: no hay citas que bloquear.';
         }
 
-        $motivo = filled($d['bloqueo_motivo'] ?? null) ? trim($d['bloqueo_motivo']) : null;
-        DB::transaction(function () use ($dias, $modulo, $motivo, $request) {
+        return ['dias' => $dias, 'rangos' => null, 'motivo' => $motivo];
+    }
+
+    /** Guarda el bloqueo (dentro de la transacción de bloquearDias). */
+    private function guardarBloqueo(Modulo $modulo, array $dias, ?array $rangos, ?string $motivo, int $porUsuario): void
+    {
+        $datos = ['motivo' => $motivo, 'modulo_id' => $modulo->id, 'creado_por' => $porUsuario];
+
+        if ($rangos === null) {
             foreach ($dias as $dia) {
-                BloqueoCita::updateOrCreate(
-                    ['user_id' => $modulo->user_id, 'fecha' => $dia],
-                    ['motivo' => $motivo, 'modulo_id' => $modulo->id, 'creado_por' => $request->user()->id]
-                );
+                if (BloqueoCita::porHorasMigrado()) {
+                    // El día entero reemplaza los horarios sueltos de ese día.
+                    BloqueoCita::where('user_id', $modulo->user_id)->whereDate('fecha', $dia)->whereNotNull('hora_inicio')->delete();
+                    BloqueoCita::updateOrCreate(['user_id' => $modulo->user_id, 'fecha' => $dia, 'hora_inicio' => null], $datos + ['hora_fin' => null]);
+                } else {
+                    BloqueoCita::updateOrCreate(['user_id' => $modulo->user_id, 'fecha' => $dia], $datos);
+                }
             }
-        });
-        BloqueoCita::olvidar();
 
-        Log::info('Días bloqueados (citas)', [
-            'modulo' => $modulo->id, 'persona' => $modulo->user_id, 'dias' => $dias, 'motivo' => $motivo, 'por' => $request->user()->id,
-        ]);
+            return;
+        }
 
-        $persona = optional($modulo->persona)->name ?? $modulo->nombre;
+        foreach ($rangos as $r) {
+            BloqueoCita::updateOrCreate(
+                ['user_id' => $modulo->user_id, 'fecha' => $dias[0], 'hora_inicio' => $r['inicio'].':00'],
+                $datos + ['hora_fin' => $r['fin'].':00']
+            );
+        }
+    }
+
+    /** "el martes 16 de diciembre", "3 días (16/12 al 18/12)" o "el martes 16 de diciembre de 08:00 a 08:40 y de 10:00 a 10:40". */
+    private static function textoBloqueo(array $dias, ?array $rangos): string
+    {
         $texto = count($dias) === 1
             ? 'el '.Carbon::parse($dias[0])->locale('es')->isoFormat('dddd D [de] MMMM')
             : count($dias).' días ('.Carbon::parse($dias[0])->format('d/m').' al '.Carbon::parse(end($dias))->format('d/m').')';
 
-        // Lo que ya tenía agendado esos días no se mueve solo.
-        $agendadas = DB::table('recepcion')
-            ->whereIn('fecha', $dias)
-            ->whereIn('estatus', ['pendiente', 'confirmada'])
-            ->where(fn ($q) => $q->where('modulo_id', $modulo->id)->orWhere('auxiliar', $modulo->user_id))
-            ->count();
+        if ($rangos) {
+            $partes = array_map(fn ($r) => "de {$r['inicio']} a {$r['fin']}", $rangos);
+            $texto .= ' '.(count($partes) > 1 ? implode(', ', array_slice($partes, 0, -1)).' y '.end($partes) : $partes[0]);
+        }
 
-        return $this->volver($request, $modulo->delegacion)
-            ->with('success', (count($dias) === 1 ? 'Se bloqueó ' : 'Se bloquearon ')."{$texto} a {$persona}: ".(count($dias) === 1 ? 'ese día' : 'esos días')." no recibe citas en línea ni de ventanilla, ni reasignaciones.")
-            ->with('warning', $agendadas
-                ? "Ojo: ya tiene {$agendadas} ".($agendadas === 1 ? 'cita agendada' : 'citas agendadas').' en esos días. Siguen a su nombre: muévelas con "Reasignar" en cada cita.'
-                : null);
+        return $texto;
     }
 
-    /** Quita un día bloqueado (fecha) o todos los próximos (todos=1) de la persona del módulo. */
+    /**
+     * Quita bloqueos de la persona del módulo: uno solo (id, p. ej. un
+     * horario), los de un día (fecha) o todos los próximos (todos=1).
+     */
     public function quitarBloqueo(Request $request, Modulo $modulo)
     {
         if (! BloqueoCita::migrado() || ! $modulo->user_id) {
             return $this->volver($request, $modulo->delegacion);
         }
         $d = $request->validate([
+            'id'    => ['nullable', 'integer'],
             'fecha' => ['nullable', 'date_format:Y-m-d'],
             'todos' => ['nullable', 'boolean'],
         ]);
 
         $quitados = BloqueoCita::where('user_id', $modulo->user_id)
-            ->when(! empty($d['todos']), fn ($q) => $q->where('fecha', '>=', Carbon::today()->toDateString()),
-                fn ($q) => $q->whereDate('fecha', $d['fecha'] ?? '0000-00-00'))
+            ->when(! empty($d['todos']),
+                fn ($q) => $q->where('fecha', '>=', Carbon::today()->toDateString()),
+                fn ($q) => ! empty($d['id'])
+                    ? $q->whereKey($d['id'])
+                    : $q->whereDate('fecha', $d['fecha'] ?? '0000-00-00'))
             ->delete();
         BloqueoCita::olvidar();
 
-        Log::info('Días desbloqueados (citas)', ['modulo' => $modulo->id, 'persona' => $modulo->user_id,
-            'fecha' => $d['fecha'] ?? null, 'todos' => ! empty($d['todos']), 'quitados' => $quitados, 'por' => $request->user()->id]);
+        Log::info('Bloqueos quitados (citas)', ['modulo' => $modulo->id, 'persona' => $modulo->user_id,
+            'id' => $d['id'] ?? null, 'fecha' => $d['fecha'] ?? null, 'todos' => ! empty($d['todos']), 'quitados' => $quitados, 'por' => $request->user()->id]);
 
         $persona = optional($modulo->persona)->name ?? $modulo->nombre;
 
-        return $this->volver($request, $modulo->delegacion)->with('success', $quitados
-            ? ($quitados === 1 ? "Se desbloqueó 1 día a {$persona}." : "Se desbloquearon {$quitados} días a {$persona}.")
-            : 'Ese día ya no estaba bloqueado.');
+        return $this->volver($request, $modulo->delegacion)->with('success', match (true) {
+            ! $quitados              => 'Eso ya no estaba bloqueado.',
+            ! empty($d['id'])        => "Se desbloqueó ese horario a {$persona}.",
+            ! empty($d['todos'])     => "Se quitaron todos los bloqueos próximos de {$persona}.",
+            default                  => "Se desbloqueó ese día a {$persona}.",
+        });
     }
 
     public function turnar(Request $request, Modulo $modulo)

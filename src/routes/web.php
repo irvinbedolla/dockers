@@ -453,6 +453,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('administracion/modulos/{modulo}/turnar',         [ModulosController::class, 'turnar'])->name('modulos.turnar');
             // Días bloqueados en el calendario de la persona del módulo (App\Models\BloqueoCita).
             Route::post('administracion/modulos/{modulo}/bloqueos',      [ModulosController::class, 'bloquearDias'])->name('modulos.bloqueos.guardar');
+            // Antes de bloquear: citas que ya tiene en ese día u horario y a quién pasarlas (fetch).
+            Route::post('administracion/modulos/{modulo}/bloqueos/verificar', [ModulosController::class, 'verificarBloqueo'])->name('modulos.bloqueos.verificar');
             Route::delete('administracion/modulos/{modulo}/bloqueos',    [ModulosController::class, 'quitarBloqueo'])->name('modulos.bloqueos.quitar');
             // Las citas de excepción que se quedaron con el Departamento pasan a los módulos de excepción de la sede.
             Route::post('administracion/modulos/excepcion/pasar',        [ModulosController::class, 'pasarExcepcion'])->name('modulos.pasar_excepcion');

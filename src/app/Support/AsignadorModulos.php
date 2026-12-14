@@ -101,7 +101,7 @@ class AsignadorModulos
         $duracion = (int) $config->duracion;
 
         $personas = $modulos->filter(fn (Modulo $m) => self::atendible($m) && $m->recibePor($canal) && ! $m->enComida($hora, $duracion)
-            && ! ($fecha && $m->bloqueadoEl($fecha)))->count();
+            && ! ($fecha && $m->bloqueadoEl($fecha, $hora, $duracion)))->count();
 
         return min($personas, HorarioCitas::capacidad($config, $hora));
     }
@@ -131,11 +131,13 @@ class AsignadorModulos
         $canal = $enLinea ? 'linea' : 'ventanilla';
         // Los de excepción usan la duración de su horario (Horarios → Caso de excepción) para la comida.
         $duracionExc = $tramite === self::TRAMITE_EXCEPCION ? (int) HorarioCitas::config($sede, null, true)->duracion : null;
+        // Día u horario bloqueado en el calendario de su persona (Administración → Módulos):
+        // se ve si la cita, con la duración de su horario, se encima con el bloqueo.
+        $duracionBloqueo = (int) HorarioCitas::config($sede, $tramite, $tramite === self::TRAMITE_EXCEPCION)->duracion;
         $modulos = self::deSede($sede, true)
             ->filter(fn (Modulo $m) => self::atendible($m))
             ->filter(fn (Modulo $m) => $m->recibePor($canal, $reasignacion))
-            // Día bloqueado en el calendario de su persona (Administración → Módulos).
-            ->filter(fn (Modulo $m) => ! $m->bloqueadoEl($fecha))
+            ->filter(fn (Modulo $m) => ! $m->bloqueadoEl($fecha, $hora, $duracionBloqueo))
             ->filter(fn (Modulo $m) => ! $reasignacion || $m->aceptaReasignacion($fecha));
 
         // Módulos de apoyo: sus solicitudes y ratificaciones no caen en las mismas horas (choqueApoyo).
@@ -225,12 +227,14 @@ class AsignadorModulos
         $deApoyo = $modulos->filter(fn (Modulo $m) => $m->esDeApoyo());
         $citasApoyo = $deApoyo->isNotEmpty() ? self::citasDeApoyo($deApoyo, $desde, $hasta) : collect();
         $duracionCita = $deApoyo->isNotEmpty() ? (int) HorarioCitas::config($sede, $tramite, $tramite === self::TRAMITE_EXCEPCION)->duracion : 0;
+        // Día u horario bloqueado en el calendario de su persona (Administración → Módulos).
+        $duracionBloqueo = (int) HorarioCitas::config($sede, $tramite, $tramite === self::TRAMITE_EXCEPCION)->duracion;
 
-        return function (string $fecha, string $hora) use ($modulos, $porHorario, $duracionExc, $reasignacion, $citasApoyo, $duracionCita, $excepto): bool {
+        return function (string $fecha, string $hora) use ($modulos, $porHorario, $duracionExc, $reasignacion, $citasApoyo, $duracionCita, $excepto, $duracionBloqueo): bool {
             $hora  = HorarioCitas::normalizarHora($hora);
             $citas = $porHorario->get($fecha.'T'.$hora, collect());
 
-            return $modulos->contains(fn (Modulo $m) => ! $m->bloqueadoEl($fecha)
+            return $modulos->contains(fn (Modulo $m) => ! $m->bloqueadoEl($fecha, $hora, $duracionBloqueo)
                 && (! $reasignacion || $m->aceptaReasignacion($fecha))
                 && ! $m->enComida($hora, $duracionExc)
                 && ! $citas->contains(fn ($c) => self::citaOcupa($m, $c))
