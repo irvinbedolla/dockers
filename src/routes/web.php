@@ -310,6 +310,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('role:Super Usuario|Estadistica|Directivo');
     Route::get('/estadisticas/atencion/descargar',      [App\Http\Controllers\EstadisticasAtencionController::class, 'descargar'])->name('estadisticas.atencion.descargar')
         ->middleware('role:Super Usuario|Estadistica|Directivo');
+    Route::get('/estadisticas/atencion/reporte',        [App\Http\Controllers\EstadisticasAtencionController::class, 'reporte'])->name('estadisticas.atencion.reporte')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
     Route::post('/estadisticas/atencion/{id}/atender',  [App\Http\Controllers\EstadisticasAtencionController::class, 'atender'])->name('estadisticas.atencion.atender')
         ->whereNumber('id')->middleware('role:Super Usuario|Estadistica|Directivo');
     // Reporte estadístico: la presentación "Estadística" calculada con el sistema (App\Support\ReporteEstadistico).
