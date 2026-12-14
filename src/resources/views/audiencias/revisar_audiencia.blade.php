@@ -231,12 +231,13 @@
 
 @section('content')
     <section class="section">
-        <div class="section-header">
+        <div class="section-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             @if ($isAudiencia == 'Si')
             <h3 class="page__heading">Revisar Audiencia</h3>
             @else
             <h3 class="page__heading">Revisar Solicitud</h3>
             @endif
+            @include('seguimiento._boton_modal', ['solicitudId' => $general->id])
         </div>
         <div class="section-body">
             <?php $fecha_actual->format('d/m/Y') ?>
@@ -435,6 +436,11 @@
                                                     </div>
                                                 @endcan
                                             @endif<br>
+
+                                            {{-- Historial de citados borrados (sólo Super Usuario). --}}
+                                            <div class="col-12">
+                                                @include('solicitudes.partials.citados_borrados_boton', ['idSolicitud' => $id])
+                                            </div>
 
                                             @foreach($citados as $citado)
                                                 @php
@@ -1118,6 +1124,7 @@
 
 
 @push('modals')
+@include('solicitudes.partials.citados_borrados_modal')
 <!-- Modal -->
 <div class="modal fade" id="exampleModal1" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
     <form class='needs-validation novalidate' method='POST' action="{{route('agregar_citado_edicion')}}" enctype="multipart/form-data">
@@ -1462,16 +1469,21 @@
                                     @endif
                                     <td>{{ $citado->colonia }} {{ $citado->calle }}</td>
                                     <td>
+                                        @if(count($citados) <= 1)
+                                            <span class="text-muted small">Es el único citado</span>
+                                        @else
                                         <form method="POST" action="{{ route('borrar_citado_edicion') }} ">
                                             @csrf
                                             <input type="hidden" name="_method" value="DELETE">
                                             <input type="hidden" name="id" value="{{$id}}">
                                             <input type="hidden" name="borrar" value="{{$citado->id}}">
+                                            <input type="hidden" name="motivo" value="">
                                             <button type="button" class="btn btn-danger ra-borrar-citado"
                                                 data-nombre="{{ trim(preg_replace('/\s+/', ' ', $citado->nombre.' '.$citado->primer_apellido.' '.$citado->segundo_apellido)) }}"
                                                 data-notificacion="{{ $citado->tipo_notificacion == 'Multa' ? 'Multa' : ['Centro' => 'La hace el Centro', 'Trabajador' => 'La entrega el solicitante', 'Exhorto' => 'Por exhorto'][$citado->notificacion] ?? ($citado->notificacion ?: '—') }}"
                                                 data-direccion="{{ trim($citado->calle.' '.$citado->n_ext.', '.$citado->colonia, ' ,') }}"><i class="bi bi-trash"></i> Eliminar</button>
                                         </form>
+                                        @endif
                                     </td>   
                                 </tr>
                                 @endforeach
@@ -1505,6 +1517,11 @@
                     <div><dt>Notificación</dt><dd data-ra-notificacion></dd></div>
                     <div><dt>Dirección</dt><dd data-ra-direccion></dd></div>
                 </dl>
+                <div class="mb-3">
+                    <label for="raMotivoBorrar" class="form-label fw-semibold">Motivo por el que se elimina <span class="text-danger">*</span></label>
+                    <textarea id="raMotivoBorrar" class="form-control" rows="3" maxlength="1000" placeholder="Ej.: se capturó dos veces el mismo citado"></textarea>
+                    <div class="invalid-feedback">Escribe el motivo (al menos 10 caracteres). Queda en el historial de citados borrados.</div>
+                </div>
                 <p class="ra-confirmar__nota mb-0"><i class="bi bi-info-circle"></i> Se borra definitivamente al dar <b>Guardar edición</b>; si no guardas, el citado se queda.</p>
                 <p class="ra-confirmar__aviso mb-0 mt-2" data-ra-cambios hidden><i class="bi bi-exclamation-circle"></i> Tienes cambios sin guardar en el formulario: la página se recarga al borrar y esos cambios se perderán. Si los necesitas, cancela y guarda primero.</p>
             </div>
@@ -2058,6 +2075,7 @@
             var modalConfirmar = bootstrap.Modal.getOrCreateInstance(confirmar);
             var boton = confirmar.querySelector('[data-ra-confirmar]');
             var formulario = null, regresarALista = false;
+            var motivo = document.getElementById('raMotivoBorrar');
 
             document.querySelectorAll('.ra-borrar-citado').forEach(function (b) {
                 b.addEventListener('click', function () {
@@ -2066,6 +2084,8 @@
                     confirmar.querySelector('[data-ra-notificacion]').textContent = b.getAttribute('data-notificacion') || '—';
                     confirmar.querySelector('[data-ra-direccion]').textContent = b.getAttribute('data-direccion') || '—';
                     confirmar.querySelector('[data-ra-cambios]').hidden = !document.querySelector('.ra-seccion__cambios:not([hidden])');
+                    motivo.value = '';
+                    motivo.classList.remove('is-invalid');
                     regresarALista = true;
                     var abierta = bootstrap.Modal.getInstance(lista);
                     if (abierta && lista.classList.contains('show')) {
@@ -2082,6 +2102,13 @@
 
             boton.addEventListener('click', function () {
                 if (!formulario) { return; }
+                // El motivo es obligatorio: queda en el historial de citados borrados.
+                if (motivo.value.trim().length < 10) {
+                    motivo.classList.add('is-invalid');
+                    motivo.focus();
+                    return;
+                }
+                formulario.querySelector('[name="motivo"]').value = motivo.value.trim();
                 regresarALista = false;
                 boton.disabled = true;
                 boton.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Borrando…';
@@ -2382,5 +2409,7 @@
 
     {{-- "Describe brevemente el motivo de tu solicitud" crece hasta verse completo. --}}
     @include('partials.general._textarea_autoalto')
+
+    @include('partials.general._resulte_nombre_auto')
 @endsection
 

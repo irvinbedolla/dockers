@@ -78,7 +78,6 @@
                 pausa:       'En pausa: no recibe citas nuevas',
                 sin_reasignar: 'No acepta reasignaciones para esa fecha',
                 sin_retorno: 'No acepta citas reasignadas («Retornar» apagado)',
-                no_tramite: 'Módulo de apoyo: no atiende este trámite',
                 bloqueado: 'Tiene ese día bloqueado en su calendario',
                 sin_persona: 'Sin persona asignada'
             };

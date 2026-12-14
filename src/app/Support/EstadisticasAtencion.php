@@ -26,6 +26,43 @@ class EstadisticasAtencion
 
     private const PUNTOS = ['buena' => 100, 'regular' => 50, 'mala' => 0];
 
+    /** Cuando no hay registros todavía: el día en que se implementó el formulario (su migración). */
+    public const INICIO_DEF = '2026-10-29';
+
+    /**
+     * Puntaje del conciliador para el ranking (0 a 100): pesos de cada parte.
+     * Si a alguien le falta una (p. ej. no tuvo convenios), se reparte entre
+     * las que sí tiene.
+     */
+    public const PESOS = ['trato' => 50, 'parejo' => 25, 'derechos' => 15, 'sinPresion' => 10];
+
+    /** Cuántos se muestran como mejores y como los que necesitan atención. */
+    public const DESTACADOS = 3;
+
+    /** Desde este puntaje se considera bien evaluado (verde en el reporte). */
+    public const BIEN = 85;
+
+    /**
+     * Desde cuándo hay formularios de atención: el primer envío o la primera
+     * respuesta (lo que sea antes). No se puede consultar antes de esa fecha.
+     */
+    public static function inicio(): string
+    {
+        static $inicio = null;
+        if ($inicio !== null) {
+            return $inicio;
+        }
+        if (! AtencionTramite::migrado()) {
+            return $inicio = self::INICIO_DEF;
+        }
+        $fechas = array_filter([
+            DB::table('atencion_tramite_envios')->min('enviado_at'),
+            DB::table('atencion_tramite')->min('created_at'),
+        ]);
+
+        return $inicio = $fechas ? substr((string) min($fechas), 0, 10) : self::INICIO_DEF;
+    }
+
     public static function filtros(Request $request): array
     {
         $fecha = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : null;
@@ -34,6 +71,9 @@ class EstadisticasAtencion
         if ($desde > $hasta) {
             [$desde, $hasta] = [$hasta, $desde];
         }
+        // Nunca antes de que existiera el formulario.
+        $desde = max($desde, self::inicio());
+        $hasta = max($hasta, $desde);
         $sede = (string) $request->query('sede', '');
         $parte = (string) $request->query('parte', '');
 
@@ -41,19 +81,55 @@ class EstadisticasAtencion
             'desde' => $desde,
             'hasta' => $hasta,
             'sede'  => in_array($sede, Recepcion::TODAS_LAS_SEDES, true) ? $sede : '',
+            // Varias sedes (reporte): vacío = todas.
+            'sedes' => array_values(array_intersect(Recepcion::TODAS_LAS_SEDES, (array) $request->query('sedes', []))),
             'parte' => array_key_exists($parte, AtencionTramite::PARTES) ? $parte : '',
         ];
     }
 
+    /** Las sedes elegidas (una, varias o ninguna = todas), con y sin acentos como se guardan. */
+    private static function sedesDe(array $f): ?array
+    {
+        $lista = ! empty($f['sedes']) && count($f['sedes']) < count(Recepcion::TODAS_LAS_SEDES)
+            ? $f['sedes']
+            : (($f['sede'] ?? '') !== '' ? [$f['sede']] : []);
+        if (! $lista) {
+            return null;
+        }
+        $todas = [];
+        foreach ($lista as $s) {
+            $todas[] = $s;
+            $todas[] = Str::ascii($s);
+        }
+
+        return array_values(array_unique($todas));
+    }
+
+    /** "Todas las sedes", "Morelia" o "Morelia, Uruapan y Zamora". */
+    public static function sedesTexto(array $f): string
+    {
+        $lista = ! empty($f['sedes']) && count($f['sedes']) < count(Recepcion::TODAS_LAS_SEDES)
+            ? $f['sedes']
+            : (($f['sede'] ?? '') !== '' ? [$f['sede']] : []);
+        if (! $lista) {
+            return 'Todas las sedes';
+        }
+        $ultima = array_pop($lista);
+
+        return $lista ? implode(', ', $lista).' y '.$ultima : $ultima;
+    }
+
     public static function armar(array $f, ?string $por = null): array
     {
+        $f += ['sedes' => []];
         $base = ['filtros' => $f, 'migrado' => AtencionTramite::migrado(), 'generado' => now(), 'por' => $por,
+            'sedesTexto' => self::sedesTexto($f), 'inicio' => self::inicio(),
             'periodo' => EstadisticasTurnos::textoPeriodo(Carbon::parse($f['desde']), Carbon::parse($f['hasta']))];
         if (! $base['migrado']) {
             return $base + ['total' => 0];
         }
 
-        $sedes = $f['sede'] !== '' ? array_values(array_unique([$f['sede'], Str::ascii($f['sede'])])) : null;
+        $sedes = self::sedesDe($f);
         $filas = DB::table('atencion_tramite')
             ->whereBetween('created_at', [$f['desde'].' 00:00:00', $f['hasta'].' 23:59:59'])
             ->when($sedes, fn ($q) => $q->whereIn('delegacion', $sedes))
@@ -125,8 +201,160 @@ class EstadisticasAtencion
             'pendientes'   => $filas->where('seguimiento', 'pendiente')->count(),
             'comentarios'  => self::comentarios($filas, $nombres),
             'respuestas'   => $filas->map(fn ($r) => self::renglon($r, $nombres))->values()->all(),
-            'archivo'      => 'atencion_tramite_'.$f['desde'].'_al_'.$f['hasta'].($f['sede'] ? '_'.Str::slug($f['sede'], '_') : ''),
+            'ranking'      => self::ranking($filas, $nombres),
+            // Por día (para la tendencia del reporte): respuestas, índice general y del conciliador.
+            'porDia'       => $filas->groupBy(fn ($r) => substr((string) $r->created_at, 0, 10))->sortKeys()
+                ->map(fn ($g) => ['n' => $g->count(), 'p4' => self::escala($g, 'p4'), 'suma' => self::sumaPuntos($g)])->all(),
+            'archivo'      => 'atencion_tramite_'.$f['desde'].'_al_'.$f['hasta'].(($s = self::sedesDe($f)) ? '_'.Str::slug(implode('_', array_unique(array_map(fn ($x) => Str::ascii($x), $s))), '_') : ''),
         ];
+    }
+
+    /**
+     * Ranking de conciliadores por lo que contestan las partes, con el porqué.
+     *
+     * Puntaje (0 a 100) = trato (pregunta 4) 50 %, imparcialidad (pregunta 5,
+     * "parejo con los dos") 25 %, explicó derechos (pregunta 3) 15 % y sin
+     * presión al firmar (pregunta 7) 10 %. Sólo se ordena a quien tiene MINIMO
+     * respuestas o más; los demás van aparte para no juzgarlos por pocas
+     * opiniones.
+     *
+     * @return array{mejores: array, atencion: array, todos: array, pocos: array, pesos: array, minimo: int}
+     */
+    private static function ranking($filas, array $nombres): array
+    {
+        $lista = [];
+        foreach ($filas->whereNotNull('conciliador_id')->groupBy('conciliador_id') as $id => $g) {
+            $trato = self::escala($g, 'p4');
+            $conImp = $g->filter(fn ($r) => self::favorecido($r) !== null);
+            $parejo = $conImp->filter(fn ($r) => self::favorecido($r) === 'equilibrado')->count();
+            $alTrab = $conImp->filter(fn ($r) => self::favorecido($r) === 'trabajador')->count();
+            $alEmp  = $conImp->filter(fn ($r) => self::favorecido($r) === 'empleador')->count();
+            $conDer = $g->whereNotNull('p3')->filter(fn ($r) => $r->p3 !== '');
+            $derSi  = $conDer->where('p3', 'si')->count();
+            $conv   = $g->where('p6', 'convenio');
+            $pres   = $conv->where('p7', 'si')->count();
+
+            $m = [
+                'trato'      => $trato['indice'],
+                'parejo'     => $conImp->count() ? round($parejo * 100 / $conImp->count(), 1) : null,
+                'derechos'   => $conDer->count() ? round($derSi * 100 / $conDer->count(), 1) : null,
+                'sinPresion' => $conv->count() ? round(100 - $pres * 100 / $conv->count(), 1) : null,
+            ];
+            $suma = $pesos = 0;
+            foreach (self::PESOS as $k => $peso) {
+                if ($m[$k] !== null) {
+                    $suma += $m[$k] * $peso;
+                    $pesos += $peso;
+                }
+            }
+
+            // Comentarios de las partes sobre él (trato, imparcialidad y presión).
+            $buenos = $malos = [];
+            foreach ($g as $r) {
+                foreach ([4, 5, 7] as $n) {
+                    $c = trim((string) $r->{'c'.$n});
+                    if ($c === '') {
+                        continue;
+                    }
+                    $nivel = self::nivel($n, $r->{'p'.$n});
+                    if ($nivel === 'bueno') {
+                        $buenos[] = $c;
+                    } elseif ($nivel === 'malo' || ($n === 5 && $nivel === 'medio')) {
+                        $malos[] = $c;
+                    }
+                }
+            }
+
+            $sede = $g->countBy(fn ($r) => $r->delegacion ?: '—')->sortDesc()->keys()->first();
+            $lista[] = [
+                'nombre'     => $nombres[$id] ?? 'Usuario '.$id,
+                'sede'       => $sede,
+                'n'          => $g->count(),
+                'suficiente' => $g->count() >= self::MINIMO,
+                'puntaje'    => $pesos ? (int) round($suma / $pesos) : null,
+                'm'          => $m,
+                'trato'      => $trato,
+                'parejo'     => $parejo, 'conImp' => $conImp->count(), 'alTrab' => $alTrab, 'alEmp' => $alEmp,
+                'derSi'      => $derSi, 'conDer' => $conDer->count(),
+                'convenios'  => $conv->count(), 'presion' => $pres,
+                'buenos'     => array_slice($buenos, 0, 3),
+                'malos'      => array_slice($malos, 0, 3),
+            ];
+        }
+
+        $suficientes = array_values(array_filter($lista, fn ($c) => $c['suficiente'] && $c['puntaje'] !== null));
+        usort($suficientes, fn ($a, $b) => [$b['puntaje'], $b['n']] <=> [$a['puntaje'], $a['n']]);
+        foreach ($suficientes as $i => &$c) {
+            $c['lugar'] = $i + 1;
+            $c['fuertes'] = self::fortalezas($c);
+            $c['debiles'] = self::debilidades($c);
+        }
+        unset($c);
+
+        $mejores = array_slice($suficientes, 0, self::DESTACADOS);
+        // Los que necesitan atención: los últimos, sin repetir a los mejores y
+        // sólo si bajan de BIEN (con 90 de puntaje nadie "necesita atención").
+        $resto = array_values(array_filter(array_slice($suficientes, count($mejores)), fn ($c) => $c['puntaje'] < self::BIEN));
+        $atencion = array_reverse(array_slice($resto, -self::DESTACADOS));
+
+        $pocos = array_values(array_filter($lista, fn ($c) => ! $c['suficiente']));
+        usort($pocos, fn ($a, $b) => $b['n'] <=> $a['n']);
+
+        return ['mejores' => $mejores, 'atencion' => $atencion, 'todos' => $suficientes, 'pocos' => $pocos,
+            'pesos' => self::PESOS, 'minimo' => self::MINIMO];
+    }
+
+    /** Por qué le fue bien (lo más fuerte primero). */
+    private static function fortalezas(array $c): array
+    {
+        $m = $c['m'];
+        $t = $c['trato'];
+        $r = [];
+        if ($m['trato'] !== null && $m['trato'] >= 80) {
+            $r[] = 'Trato calificado con '.$m['trato'].'/100: '.$t['buena'].' de '.$t['n'].' lo calificaron «bueno»'.($t['mala'] ? '' : ' y nadie «malo»').'.';
+        }
+        if ($m['parejo'] !== null && $m['parejo'] >= 80) {
+            $r[] = 'Imparcial: '.self::p($m['parejo']).' sintió que fue parejo con las dos partes.';
+        }
+        if ($m['derechos'] !== null && $m['derechos'] >= 80) {
+            $r[] = 'Explicó sus derechos al '.self::p($m['derechos']).' de quienes contestaron.';
+        }
+        if ($c['convenios'] > 0 && $c['presion'] === 0) {
+            $r[] = 'Ninguna queja de presión al firmar en sus '.$c['convenios'].' convenio'.($c['convenios'] === 1 ? '' : 's').'.';
+        }
+
+        return $r ?: ['Es de los mejor calificados del periodo, aunque ningún rubro destaca por encima de 80.'];
+    }
+
+    /** Por qué está abajo (lo más grave primero). */
+    private static function debilidades(array $c): array
+    {
+        $m = $c['m'];
+        $t = $c['trato'];
+        $r = [];
+        if ($c['presion'] > 0) {
+            $r[] = $c['presion'].($c['presion'] === 1 ? ' persona dijo' : ' personas dijeron').' sentir presión al firmar el convenio ('.self::p(100 - $m['sinPresion']).' de sus convenios).';
+        }
+        if ($t['mala'] > 0) {
+            $r[] = $t['mala'].' de '.$t['n'].($t['mala'] === 1 ? ' calificó' : ' calificaron').' su trato como «malo» ('.self::p($t['pctMala']).').';
+        }
+        if ($m['trato'] !== null && $m['trato'] < 70) {
+            $r[] = 'Trato con '.$m['trato'].'/100: '.$t['regular'].' «regular» y '.$t['mala'].' «malo».';
+        }
+        if ($m['parejo'] !== null && $m['parejo'] < 70) {
+            $lado = $c['alTrab'] >= $c['alEmp'] ? 'al trabajador' : 'al empleador';
+            $r[] = 'Sólo '.self::p($m['parejo']).' lo sintió parejo; '.max($c['alTrab'], $c['alEmp']).' percibieron que favoreció '.$lado.'.';
+        }
+        if ($m['derechos'] !== null && $m['derechos'] < 70) {
+            $r[] = 'Sólo explicó derechos al '.self::p($m['derechos']).' de quienes contestaron.';
+        }
+
+        return $r ?: ['Tiene el puntaje más bajo del grupo, pero sus calificaciones siguen siendo buenas: ningún rubro preocupa.'];
+    }
+
+    private static function p(?float $v): string
+    {
+        return $v === null ? '—' : rtrim(rtrim(number_format($v, 1), '0'), '.').' %';
     }
 
     /** Tarjeta del panel: respuestas e índice del mes y alertas pendientes. */
@@ -175,6 +403,22 @@ class EstadisticasAtencion
             'pctBuena' => $pct($c['buena']), 'pctRegular' => $pct($c['regular']), 'pctMala' => $pct($c['mala']),
             'indice' => $n ? (int) round(($c['buena'] * 100 + $c['regular'] * 50) / $n) : null,
         ];
+    }
+
+    /** Puntos y respuestas de las tres etapas (para juntar días en meses). */
+    private static function sumaPuntos($filas): array
+    {
+        $suma = $n = 0;
+        foreach ($filas as $r) {
+            foreach (['p1', 'p2', 'p4'] as $col) {
+                if (isset(self::PUNTOS[$r->{$col} ?? ''])) {
+                    $suma += self::PUNTOS[$r->{$col}];
+                    $n++;
+                }
+            }
+        }
+
+        return [$suma, $n];
     }
 
     /** Índice de las tres etapas juntas. */

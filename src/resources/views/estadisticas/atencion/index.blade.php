@@ -104,8 +104,8 @@
                         @endforeach
                     </div>
                 </div>
-                <div><label for="eaDesde">Desde</label><input type="date" id="eaDesde" name="desde" class="form-control" value="{{ $f['desde'] }}"></div>
-                <div><label for="eaHasta">Hasta</label><input type="date" id="eaHasta" name="hasta" class="form-control" value="{{ $f['hasta'] }}"></div>
+                <div><label for="eaDesde">Desde</label><input type="date" id="eaDesde" name="desde" class="form-control" min="{{ $inicio }}" value="{{ $f['desde'] }}"></div>
+                <div><label for="eaHasta">Hasta</label><input type="date" id="eaHasta" name="hasta" class="form-control" min="{{ $inicio }}" value="{{ $f['hasta'] }}"></div>
                 <div>
                     <label for="eaSede">Sede</label>
                     <select id="eaSede" name="sede" class="form-select ea-auto">
@@ -123,6 +123,8 @@
                 <div><button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> Aplicar</button></div>
             </div>
         </form>
+
+        @include('estadisticas.atencion._descarga')
 
         {{-- Cifras --}}
         <div class="tn-tarjeta ea-bloque">

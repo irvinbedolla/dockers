@@ -14,6 +14,10 @@ class InventarioHistorial extends Model
         'edicion'      => 'Corrección',
         'verificacion' => 'Verificación',
         'revision'     => 'Revisión',
+        'disponible'   => 'Disponibilidad',
+        'sermich'      => 'Documentación SERMICH',
+        'localizacion' => 'Localización',
+        'baja'         => 'Baja',
     ];
 
     protected $fillable = ['dispositivo_id', 'movimiento', 'datos_antes', 'datos_despues', 'nota', 'user_id', 'user_nombre', 'ip'];

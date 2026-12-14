@@ -16,7 +16,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * Revisión de las diligencias capturadas en campo. Validar es lo único que
  * escribe en `seer_citados`, con las mismas reglas que el formulario web del
- * notificador (SeerController::update_notificador).
+ * notificador (AtenderNotificacionesController::guardar).
  */
 class RevisionDiligencia
 {

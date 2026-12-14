@@ -87,7 +87,7 @@
 
             <div class="nt-accesos">
                 @if ($esNotificador)
-                    <a class="nt-acceso nt-acceso--principal" href="{{ route('seer') }}">
+                    <a class="nt-acceso nt-acceso--principal" href="{{ route('notificaciones.por_atender') }}">
                         <span class="nt-acceso__icono"><i class="bi bi-signpost-split" aria-hidden="true"></i></span>
                         <span>
                             <span class="nt-acceso__titulo">Por notificar</span>
@@ -161,7 +161,7 @@
                 <p class="tn-titulo-seccion">{{ $esNotificador ? 'Tu trabajo' : 'Cómo va la región' }}</p>
                 <div class="nt-cifras">
                     @if ($esNotificador)
-                        <a class="nt-cifra" href="{{ route('seer') }}">
+                        <a class="nt-cifra" href="{{ route('notificaciones.por_atender') }}">
                             <span class="nt-cifra__num">{{ $fmt($mias['pendientes']) }}</span>
                             <span class="nt-cifra__etiqueta">Pendientes por diligenciar</span>
                         </a>

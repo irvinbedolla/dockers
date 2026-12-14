@@ -95,8 +95,12 @@ class ReasignacionCita
             $dia = self::fecha($c);
             // Una cita normal sólo va a módulos normales y una de excepción sólo a módulos de casos de excepción.
             $esExc = ($c->exepcion ?? null) === 'Si';
-            // Los de apoyo reciben las dos.
-            $opciones[$c->id] = $modulos->filter(fn (Modulo $m) => $m->id == $c->modulo_clave || $m->esDeApoyo() || $m->esDeExcepcion() === $esExc)->map(function (Modulo $m) use ($c, $h, $dia, $ocupacion, $citasApoyo, $sede) {
+            // Los de apoyo reciben las dos, pero sólo si atienden su trámite: si no
+            // (p. ej. un módulo de apoyo sin Ratificación en sus trámites ni en su
+            // respaldo), ni siquiera aparecen en el diálogo. mover() lo vuelve a revisar.
+            $opciones[$c->id] = $modulos->filter(fn (Modulo $m) => $m->id == $c->modulo_clave
+                || ($m->esDeApoyo() ? self::apoyoAtiende($m, $c->tipo ?? null) : $m->esDeExcepcion() === $esExc)
+            )->map(function (Modulo $m) use ($c, $h, $dia, $ocupacion, $citasApoyo, $sede) {
                 $choque = $ocupacion[$h]['m'.$m->id] ?? ($m->user_id ? ($ocupacion[$h]['u'.$m->user_id] ?? null) : null);
                 if ($choque !== null && $choque->id == $c->id) {
                     $choque = null;
@@ -109,8 +113,6 @@ class ReasignacionCita
                 $estado = match (true) {
                     $m->id == $c->modulo_clave                  => 'actual',
                     ! AsignadorModulos::atendible($m)           => $m->activo ? 'sin_persona' : 'inactivo',
-                    // Módulo de apoyo: sólo solicitudes y ratificaciones (las que tenga marcadas).
-                    $m->esDeApoyo() && ! self::apoyoAtiende($m, $c->tipo ?? null) => 'no_tramite',
                     // Switch "Retornar" apagado en el formulario del módulo.
                     ! $m->aceptaRetorno()                       => 'sin_retorno',
                     // Pausa total (Administración → Módulos): no recibe citas nuevas, ni movidas a mano.

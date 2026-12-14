@@ -286,6 +286,106 @@ class FormatoExcepcion
         throw new \RuntimeException("Hoy ya no queda un horario libre de {$tipo} en {$sede}. Elige «Agendar en otra fecha» o sólo termina la atención.");
     }
 
+    /** Código de la excepción de pasarAlDepartamento() cuando hoy no queda horario de excepción. */
+    public const SIN_HORARIO = 4091;
+
+    /**
+     * Mi módulo → "Caso de excepción" → "Retornar al Departamento de Género e
+     * Igualdad" (lo contrario de reclasificar('hoy')): la cita en atención pasa
+     * a la fila de hoy de un módulo de casos de excepción de su sede, en el
+     * primer horario de caso de excepción que todavía se puede tomar, con cupo
+     * y con alguien libre (horarioExcepcionDeHoy()). Queda marcada como
+     * excepción y en sala, para que la llame quien atiende ese módulo.
+     *
+     * Llamar dentro de una transacción con la cita bloqueada.
+     *
+     * @return array{hora: string, hora_fin: string, modulo: string, persona: ?string}
+     *
+     * @throws \RuntimeException con código SIN_HORARIO si hoy ya no hay horario
+     */
+    public static function pasarAlDepartamento(object $cita): array
+    {
+        $sede = (string) $cita->delegacion;
+
+        // $modulo null: sede sin módulo de excepción, va a la persona del
+        // Departamento con el calendario compartido (como la ventanilla).
+        [$h, $modulo] = self::horarioExcepcionDeHoy($sede, (string) $cita->tipo, (int) $cita->id)
+            ?? throw new \RuntimeException('Hoy ya no hay horario de caso de excepción disponible. Tienes que atender tú el caso.', self::SIN_HORARIO);
+
+        $usuarioId = $modulo ? $modulo->user_id : AsignadorModulos::USUARIO_DEPARTAMENTO_EXCEPCION;
+        $persona   = $modulo ? $modulo->persona : User::find($usuarioId);
+
+        $horaFin = HorarioCitas::horaFin($sede, $cita->tipo, true, $h);
+        $cambios = [
+            'exepcion'       => 'Si',
+            'hora'           => $h,
+            'hora_fin'       => $horaFin,
+            'modulo_id'      => $modulo?->id,
+            'lugar_auxiliar' => $modulo ? $modulo->nombre : AsignadorModulos::LUGAR_DEPARTAMENTO_EXCEPCION,
+            'auxiliar'       => $usuarioId,
+            // Ya está aquí: entra a la fila del módulo de excepción como en sala.
+            'estatus'        => 'confirmada',
+        ];
+        if (FlujoCita::migrado()) {
+            $cambios += ['llamado_at' => null, 'atencion_inicio_at' => null];
+        }
+        if (FlujoCita::conFinAtencion()) {
+            $cambios['atencion_fin_at'] = null;
+        }
+        if (FlujoCita::conSeguimiento()) {
+            $cambios['confirmada_at'] = now();
+        }
+        if (FlujoCita::conTardias()) {
+            $cambios['llego_tarde'] = false;
+        }
+
+        DB::table('recepcion')->where('id', $cita->id)->update($cambios + ['updated_at' => now()]);
+
+        return [
+            'hora'     => substr($h, 0, 5),
+            'hora_fin' => substr($horaFin, 0, 5),
+            'modulo'   => $modulo ? preg_replace('/^m[oó]dulo\b/i', 'Módulo', (string) $modulo->nombre) : 'Departamento de Género e Igualdad',
+            'persona'  => $persona ? \Illuminate\Support\Str::title(mb_strtolower(trim((string) $persona->name))) : null,
+        ];
+    }
+
+    /**
+     * Primer horario de caso de excepción de hoy en la sede (Administración →
+     * Horarios: Caso de excepción) que todavía se puede tomar (el que va
+     * empezando, si no pasaron más de TOLERANCIA_RESERVA minutos), con cupo y
+     * con un módulo de excepción libre. Null si ya no queda ninguno.
+     *
+     * Sede sin módulo de excepción: basta con que quede cupo en el calendario
+     * compartido del Departamento (turnoSlotDisponible lo cuenta así); el
+     * módulo regresa null y la cita va a su persona, como en la ventanilla.
+     *
+     * @return array{0: string, 1: ?\App\Models\Modulo}|null
+     */
+    private static function horarioExcepcionDeHoy(string $sede, string $tipo, int $excepto): ?array
+    {
+        $ahora = now();
+        $dia   = $ahora->toDateString();
+        $recepcion = new \App\Http\Controllers\RecepcionController();
+        $conModulos = AsignadorModulos::hayModulosExcepcion($sede);
+
+        foreach (HorarioCitas::horarios(HorarioCitas::config($sede, null, true)) as $h) {
+            if (Carbon::parse($dia.' '.$h)->addMinutes(HorarioCitas::TOLERANCIA_RESERVA)->lt($ahora)) {
+                continue;
+            }
+            if (! $recepcion->turnoSlotDisponible($sede, $tipo, $dia, $h, 'Si')) {
+                continue;
+            }
+            if (! $conModulos) {
+                return [$h, null];
+            }
+            if ($modulo = AsignadorModulos::elegir($sede, AsignadorModulos::TRAMITE_EXCEPCION, $dia, $h, false, false, $excepto)) {
+                return [$h, $modulo];
+            }
+        }
+
+        return null;
+    }
+
     /** Valores del formato: lo guardado encima de lo prellenado. */
     public static function datos(array $origen): array
     {
@@ -502,6 +602,88 @@ class FormatoExcepcion
         }
 
         return $id;
+    }
+
+    /**
+     * "Enviar a casos de excepción" desde Mi módulo: deja un borrador del
+     * formato ligado a la cita (id_turno) con lo poco que sabe quien atiende:
+     * tipos de situación, qué pasó, una nota para el departamento y, si los
+     * conoce, los datos laborales ($laborales: empresa, área de adscripción,
+     * puesto, jefe inmediato, frecuencia, cambios en la situación laboral y
+     * si la persona desea continuar con la conciliación).
+     * El resto lo prellena prellenado() al abrirlo.
+     *
+     * La cita queda marcada como caso de excepción (recepcion.exepcion = 'Si',
+     * y su solicitud, si ya hay, caso_excepcion = 'Si'), como si recepción la
+     * hubiera canalizado: entra a la bandeja, a "Por atender" y a las
+     * estadísticas, y "No es caso de excepción" (reclasificar) la regresa. Se
+     * queda en el módulo donde se atiende: "Pasar a excepción" no mueve citas
+     * en atención (ModulosController::excepcionSinModulo).
+     *
+     * id_user (quien atendió, sale en el PDF) queda vacío: lo pone el
+     * departamento al guardar. Va dentro de la transacción de quien llama.
+     */
+    public static function enviarDesdeModulo(object $cita, array $tipos, ?string $descripcion, ?string $nota, User $usuario, array $laborales = []): int
+    {
+        $tipos = array_values(array_intersect(array_keys(CasosExcepcion::TIPOS), $tipos));
+        $conoce = isset($laborales['conoce_jefe']) && $laborales['conoce_jefe'] !== '' ? (int) $laborales['conoce_jefe'] : null;
+        $frecuencia = $laborales['frecuencia'] ?? null;
+        $situacion = $laborales['situacion_laboral'] ?? null;
+        $resultado = $laborales['resultado'] ?? null;
+        $nombre = self::prellenado(['cita' => $cita, 'solicitud' => null, 'caso' => null])['nombre'] ?? null;
+
+        DB::table('recepcion')->where('id', $cita->id)->update(array_filter([
+            'exepcion'   => 'Si',
+            // La bandeja muestra el tipo de caso de la cita; sólo si recepción no lo puso.
+            'tipo_caso'  => empty($cita->tipo_caso) && $tipos ? CasosExcepcion::TIPOS[$tipos[0]] : null,
+            'updated_at' => now(),
+        ]));
+        DB::table('seer_general')->where('recepcion_id', $cita->id)->update(['caso_excepcion' => 'Si']);
+        PantallaEspera::olvidar((string) $cita->delegacion);
+
+        return (int) DB::table('seer_casos_excepcion')->insertGetId([
+            'id_turno'              => $cita->id,
+            'delegacion'            => $cita->delegacion,
+            'fecha'                 => now()->toDateString(),
+            'hora'                  => now()->format('H:i'),
+            'nombre'                => $nombre,
+            'tipos'                 => json_encode($tipos),
+            'tipo_caso'             => $tipos ? CasosExcepcion::TIPOS[$tipos[0]] : null,
+            'descripcion_conductas' => self::texto($descripcion),
+            'empresa'               => self::texto($laborales['empresa'] ?? null),
+            'area_adscripcion'      => self::texto($laborales['area_adscripcion'] ?? null),
+            'puesto'                => self::texto($laborales['puesto'] ?? null),
+            'conoce_jefe'           => $conoce,
+            'jefe_inmediato'        => $conoce === 1 ? self::texto($laborales['jefe_inmediato'] ?? null) : null,
+            'frecuencia'            => isset(CasosExcepcion::FRECUENCIAS[$frecuencia]) ? $frecuencia : null,
+            'situacion_laboral'     => isset(CasosExcepcion::SITUACIONES[$situacion]) ? $situacion : null,
+            'situacion_otro'        => $situacion === 'otro' ? self::texto($laborales['situacion_otro'] ?? null) : null,
+            // Lo que dijo la persona en el módulo. No cuenta como atendido en
+            // estadísticas hasta que el departamento termina el formato (terminado_at).
+            'resultado'             => in_array($resultado, ['continua', 'canaliza'], true) ? $resultado : null,
+            'enviado_por'           => $usuario->id,
+            'enviado_at'            => now(),
+            'nota_envio'            => self::texto($nota),
+            'created_at'            => now(),
+            'updated_at'            => now(),
+        ]);
+    }
+
+    /**
+     * El formato 685 Ter en PDF (prellenado; lo que falte sale en blanco).
+     * Lo usan la bandeja del departamento y Mi módulo.
+     */
+    public static function pdf(array $origen, int $id)
+    {
+        $datos = self::datos($origen);
+        $atendio = ($origen['caso']->id_user ?? null) ? DB::table('users')->where('id', $origen['caso']->id_user)->value('name') : auth()->user()->name;
+
+        $html = view('PDF.Recepcion.FormatoExcepcion', compact('datos', 'atendio'))->render();
+
+        return \PDF::loadHTML($html)
+            ->setPaper('a4', 'portrait')
+            ->setOption('isHtml5ParserEnabled', true)
+            ->stream('formato_685_ter_'.preg_replace('/[^A-Za-z0-9\-]/', '_', (string) ($datos['expediente'] ?? $id)).'.pdf', ['Attachment' => false]);
     }
 
     /** Estatus de solicitud que todavía se pueden cerrar como canalizada. */

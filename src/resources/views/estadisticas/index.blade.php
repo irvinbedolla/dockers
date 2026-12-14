@@ -107,61 +107,6 @@
                                         </table>
                                     </div>
                                 @endif
-                                @if($userRole == "Notificador")
-                                    <div class="row mb-3">
-                                        <div class="col-md-6">
-                                            <form action="{{ url()->current() }}" method="GET">
-                                                <div class="input-group">
-                                                    <input type="text" name="buscar" class="form-control" placeholder="Buscar por expediente, solicitante, citado o dirección..." value="{{ request('buscar') }}">
-                                                    <button class="btn btn-primary" type="submit" style="background-color: #354647; border-color: #354647;">
-                                                        <i class="fas fa-search"></i> Buscar
-                                                    </button>
-                                                    @if(request('buscar'))
-                                                        <a href="{{ url()->current() }}" class="btn btn-secondary">Limpiar Filtro</a>
-                                                    @endif
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                    <div class="table-responsive">
-                                        <table id="example" class="table table-striped mt-1" style="text-align:center">
-                                            <thead style="background-color: #354647;">
-                                                <th style="color: #fff;">ID</th>
-                                                <th style="color: #fff;">Expediente</th>
-                                                <th style="color: #fff;">Solicitante</th>
-                                                <th style="color: #fff;">Citado</th>
-                                                <th style="color: #fff;">Dirección</th>
-                                                <th style="color: #fff;">Estatus</th>
-                                                <th style="color: #fff;">Tipo</th>
-                                                <th style="color: #fff;">Detalles</th>
-                                                <th style="color: #fff;">Acciones</th>
-                                            </thead>
-                                            <tbody>
-                                                @foreach($estadisticas as $estadistica)
-                                                    <tr>
-                                                        <td>{{$estadistica->id}}</td>
-                                                        <td>{{$estadistica->NUE}}</td>
-                                                        <td>{{$estadistica->nombre_solicitado}}</td>
-                                                        <td>{{$estadistica->nombre}} {{$estadistica->primer_apellido}} {{$estadistica->segundo_apellido}}</td>
-                                                        <td>COLONIA {{$estadistica->colonia}}, {{$estadistica->tipo_vialidad}} {{$estadistica->calle}} #{{$estadistica->n_ext}} 
-                                                            @if(!empty($estadistica->n_int))
-                                                                INT. {{ $estadistica->n_int }}
-                                                            @endif {{mb_strtoupper($estadistica->municipio_citado ?? 'SIN MUNICIPIO', 'UTF-8')}}
-                                                        </td>
-                                                        <td>{{$estadistica->estatus}}</td>
-                                                        <td>{{$estadistica->tipo_notificacion}}</td>
-                                                        <td>
-                                                            <a class="btn btn-info" href="{{ route('seer_detalles', $estadistica->id) }}" onclick=nuevo_estadistica();>Consultar</a>
-                                                        </td>
-                                                        <td>
-                                                            <a class="btn btn-info" href="{{ route('seer.notificador', $estadistica->id) }}" onclick=nuevo_estadistica();>Atender</a>
-                                                        </td>
-                                                    </tr>
-                                                @endforeach
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                @endif
                                 @if($userRole == "Delegado")
                                     <div class="table-responsive">
                                         <table id="example" class="table table-striped mt-1">

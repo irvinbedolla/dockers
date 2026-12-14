@@ -19,6 +19,7 @@ class EstadisticasAtencionExport implements WithMultipleSheets
     public const HOJAS = [
         'resumen'       => 'Resumen',
         'sedes'         => 'Por sede',
+        'ranking'       => 'Ranking conciliadores',
         'conciliadores' => 'Por conciliador',
         'capturistas'   => 'Por quien capturó',
         'respuestas'    => 'Respuestas',

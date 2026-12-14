@@ -690,11 +690,11 @@
                     <div class="row" style="text-align: center;">
                         <div class="col-12 text-center">
                             <div style="display: inline-block; margin-right: 30px;">
-                                <p><center><b>___________________________________<br>  <br> @if($bandera == 'Solicitud'){{ $solicitante->nombre }} @else {{ $ratificacion->trabajador }} {{ $ratificacion->primero_trabajador }} {{ $ratificacion->segundo_trabajador }} @endif <br></b></center></p>
+                                <p><center><b>___________________________________<br>  <br> @if($bandera == 'Solicitud'){{ $solicitante?->nombre }} @else {{ $ratificacion->trabajador }} {{ $ratificacion->primero_trabajador }} {{ $ratificacion->segundo_trabajador }} @endif <br></b></center></p>
                             </div>
                                     &nbsp;&nbsp;&nbsp;
                             <div style="display: inline-block;">
-                                <p><center><b>___________________________________<br><br>@if($bandera == 'Solicitud'){{ $citados->first()->nombre }} {{ $citados->first()->primer_apellido }} {{ $citados->first()->segundo_apellido }} @else {{ $abogado->nombres_patronal }} {{ $abogado->primer_apellido_patronal ?? '' }} {{ $abogado->segundo_apellido_patronal ?? ''}} @endif<br></b></center></p>
+                                <p><center><b>___________________________________<br><br>@if($bandera == 'Solicitud'){{ $citados->first()?->nombre }} {{ $citados->first()?->primer_apellido }} {{ $citados->first()?->segundo_apellido }} @else {{ $abogado->nombres_patronal }} {{ $abogado->primer_apellido_patronal ?? '' }} {{ $abogado->segundo_apellido_patronal ?? ''}} @endif<br></b></center></p>
                             </div>
                         </div>
                     </div>

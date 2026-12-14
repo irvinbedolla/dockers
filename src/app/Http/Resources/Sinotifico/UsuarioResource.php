@@ -29,6 +29,8 @@ class UsuarioResource extends JsonResource
             'acceso' => [
                 'notifica' => Acceso::notifica($this->resource),
                 'supervisa' => Acceso::supervisa($this->resource),
+                // Super Usuario: puede abrir el panel de un notificador (sólo lectura).
+                'ver_como' => Acceso::puedeVerComo($this->resource),
             ],
             'distintivo' => Acceso::distintivo($this->resource),
             'sede' => $this->delegacion ? [

@@ -49,9 +49,21 @@
             <a href="#" data-bs-toggle="dropdown" class="nav-link dropdown-toggle nav-link-lg nav-link-user d-flex align-items-center text-white">
                 {{-- La máscara es el <span>: la foto que el usuario suba, con
                      cualquier proporción, se recorta al círculo por object-fit. --}}
-                <span class="avatar-usuario me-2">
-                    <img src="{{ $usuarioBarra->avatar_url }}" alt="Foto de {{ $nombreBarra }}">
-                </span>
+                {{-- En diciembre y enero, con el anillo de "Tu año en el CCL" (App\Support\ResumenAnual). --}}
+                @php $raBarra = \App\Support\ResumenAnual::paraVista($usuarioBarra); @endphp
+                @if ($raBarra)
+                    <span class="me-2 d-inline-flex">
+                        <x-resumen-anual.anillo :ra="$raBarra" tam="barra">
+                            <span class="avatar-usuario">
+                                <img src="{{ $usuarioBarra->avatar_url }}" alt="Foto de {{ $nombreBarra }}">
+                            </span>
+                        </x-resumen-anual.anillo>
+                    </span>
+                @else
+                    <span class="avatar-usuario me-2">
+                        <img src="{{ $usuarioBarra->avatar_url }}" alt="Foto de {{ $nombreBarra }}">
+                    </span>
+                @endif
                 <span class="usuario-barra d-none d-lg-flex">
                     <span class="usuario-barra__nombre">{{ $nombreBarra }}</span>
                     @if ($rolBarra)
@@ -61,6 +73,12 @@
             </a>
 
             <div class="dropdown-menu dropdown-menu-end shadow-sm">
+                @if ($raBarra)
+                    <a href="#" class="dropdown-item d-flex align-items-center" data-ra-abrir>
+                        <i class="bi bi-stars me-2" style="color: #CEA845;"></i> Ver mi {{ $raBarra['anio'] }} en el CCL
+                    </a>
+                    <div class="dropdown-divider"></div>
+                @endif
                 <a href="{{ route('perfil') }}" class="dropdown-item d-flex align-items-center">
                     <i class="bi bi-person-circle me-2 text-success"></i> Mi perfil
                 </a>

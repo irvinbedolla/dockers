@@ -94,6 +94,14 @@ class SeerController extends Controller
      */
     private const SOLICITUD_AUX_TTL = 2700;
 
+    // Estatus de la última audiencia 
+    private const RETROCESO_AUDIENCIA_ESTATUS = [
+        'Archivada', 'Incompetencia', 'Desistimiento',
+        'Archivada en Audiencia', 'No conciliacion',
+        'Conciliacion', 'Reinstalacion',
+        'Pendiente',
+    ];
+
     /**
      * Convierte una imagen en data URI lista para dompdf, reducida a un máximo
      * de 1200px por lado. Las fotos de celular llegan a pesar varios MB y dompdf
@@ -254,6 +262,48 @@ class SeerController extends Controller
     }
 
     /**
+     * ¿Sigue completo el borrador? El primer paso (tipo de industria) deja el
+     * año y el tipo de solicitud. Si ya no están, el proceso se venció o se
+     * canceló (al volver a entrar a Solicitudes o con "Abandonar") mientras
+     * otra pestaña seguía abierta, y no hay de dónde armar la solicitud.
+     */
+    private function borradorSolicitudAuxCompleto($solicitudData): bool
+    {
+        return is_array($solicitudData)
+            && ! empty($solicitudData['año'])
+            && ! empty($solicitudData['tipo_solicitud']);
+    }
+
+    /**
+     * Borrador incompleto: se limpia lo que quedó de él y se regresa al inicio
+     * con el aviso de volver a empezar, en lugar de intentar guardar una
+     * solicitud sin datos. Si hay otro proceso activo, ése no se toca.
+     */
+    private function borradorSolicitudAuxVencido(string $draftId)
+    {
+        \Log::warning('Solicitud auxiliar con el borrador incompleto: se pide volver a empezar', [
+            'draft_id' => $draftId,
+            'usuario'  => auth()->id(),
+        ]);
+
+        $lock = $this->getSolicitudAuxLock();
+        if (! $lock || ($lock['draft_id'] ?? null) === $draftId) {
+            $this->limpiarSesionSolicitudAuxCompletamente($draftId);
+        } else {
+            session()->forget([
+                $this->draftSessionKey('solicitud_data',    $draftId),
+                $this->draftSessionKey('solicitud_motivos', $draftId),
+                $this->draftSessionKey('solicitante_data',  $draftId),
+                $this->draftSessionKey('citados_data',      $draftId),
+                $this->draftSessionKey('excepcion_data',    $draftId),
+            ]);
+            Storage::disk('s3')->deleteDirectory($this->documentosSolicitudTmpDir($draftId));
+        }
+
+        return redirect()->route('solicitud')->with('proceso_vencido', true);
+    }
+
+    /**
      * Limpia COMPLETAMENTE todos los datos de sesión y archivos tmp del
      * flujo de solicitudes auxiliares, y libera el lock.
      */
@@ -355,6 +405,22 @@ class SeerController extends Controller
     private function draftSessionKey(string $baseKey, string $draftId): string
     {
         return $baseKey . '_' . $draftId;
+    }
+
+    /**
+     * Al concluir una solicitud sin citados no se crea: se regresa a la
+     * pantalla de citados del mismo borrador (no se pierde lo capturado)
+     * con el aviso de que falta agregar al menos uno.
+     */
+    private function regresarACapturaDeCitados(string $ruta, ?string $draftId)
+    {
+        $parametros = ['id' => 'session'];
+        if ($draftId) {
+            $parametros['draft_id'] = $draftId;
+        }
+
+        return redirect()->route($ruta, $parametros)
+            ->withErrors(['citados' => 'Debe agregar al menos un citado para concluir la solicitud.']);
     }
 
     /**
@@ -573,34 +639,8 @@ class SeerController extends Controller
         // 3. Switch Case para manejo de Roles (más limpio que múltiples if/else)
         switch ($userRole) {
             case 'Notificador':
-                $queryEstadisticas = SeerPerGeneral::join('seer_citados','seer_citados.id_solicitud','=','seer_general.id')
-                    ->join('seer_solicitante','seer_solicitante.id_solicitud','=','seer_general.id')
-                    ->join('municipios', 'seer_citados.municipio_citado', '=', 'municipios.id')
-                    ->where('seer_citados.id_notificador', $id)
-                    ->where('seer_citados.estatus', 'Pendiente');
-
-                // Búsqueda por coincidencia en expediente, solicitante, citado o dirección
-                if ($request->filled('buscar')) {
-                    $buscar = $request->input('buscar');
-                    $queryEstadisticas->where(function($q) use ($buscar) {
-                        $q->where('seer_general.NUE', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_solicitante.nombre', 'LIKE', "%{$buscar}%")
-                            ->orWhereRaw("CONCAT_WS(' ', seer_citados.nombre, seer_citados.primer_apellido, seer_citados.segundo_apellido) LIKE ?", ["%{$buscar}%"])
-                            ->orWhere('seer_citados.colonia', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_citados.calle', 'LIKE', "%{$buscar}%")
-                            ->orWhere('seer_citados.tipo_vialidad', 'LIKE', "%{$buscar}%")
-                            ->orWhere('municipios.nombre', 'LIKE', "%{$buscar}%");
-                    });
-                }
-
-                $estadisticas = $queryEstadisticas
-                    ->select(
-                        'seer_citados.id','seer_general.NUE','seer_solicitante.nombre as nombre_solicitado',
-                        'seer_citados.nombre','seer_citados.primer_apellido','seer_citados.segundo_apellido',
-                        'municipios.nombre as municipio_citado','seer_citados.colonia','seer_citados.calle',
-                        'seer_citados.n_ext','seer_citados.estatus','seer_citados.tipo_notificacion'
-                    )->get();
-                break;
+                // "Por notificar" del notificador, por expediente (AtenderNotificacionesController).
+                return redirect()->route('notificaciones.por_atender', $request->only('buscar'));
 
             case 'Auxiliar':
                 $personas = SeerPerGeneral_old::where('fecha', $fecha_actual)
@@ -2732,396 +2772,6 @@ class SeerController extends Controller
         return SeerCitados::where('id_solicitud', $id)->get();
     }
 
-
-    public function seer_estatus($id){
-        $citado  = SeerCitados::find($id);
-        $solicitud = SeerPerGeneral::where('id', $citado->id_solicitud)->first();
-        $estado = Estados::where('id', $citado->estado_citado)->first();
-        $municipio = Municipios::where('id', $citado->municipio_citado)->first();
-        $nombre_estado = $estado->nombre;
-        $nombre_municipio = $municipio->nombre;
-        $NUE = $solicitud->NUE;
-        $id = $citado->id;
-        $municipios = Municipios::all();
-        $estados = Estados::all();
-        $fecha_formateada = \Carbon\Carbon::parse($citado->fecha)->format('Y-m-d');
-        $hora_formateada  = \Carbon\Carbon::parse($citado->fecha)->format('H:i');
-        $tipo_llenado = null;
-        $flag = true;
-        $estatusSeleccionado = null;
-
-        return view('notificaciones.actualizarCitado', compact('id','municipios','estados', 'citado', 'NUE', 'nombre_estado', 'nombre_municipio', 'fecha_formateada', 'hora_formateada'));
-    }
-
-    /*public function update_notificador(Request $request){
-        $data = $request->all();
-        $data['problema_diligencia'] = $request->input('problema_diligencia');
-        $fechaEspecifica = Carbon::parse($request->fecha_notificacion . ' ' . $request->hora_notificacion);
-
-        $id_notificador = auth()->user()->id;
-
-        // 1. Buscamos el registro ACTUAL en la base de datos primero
-        $seercitado = SeerCitados::find($data["id"]);
-
-        // 2. Si ya existen documentos en la BD, los conservamos como valor por defecto. Si no, ponemos "Sin documento"
-        $documento = $seercitado->documento ?? "Sin documento";
-        $documento1 = $seercitado->documento1 ?? "Sin documento";
-        $documento2 = $seercitado->documento2 ?? "Sin documento";
-        //Obtine cual fue el tipo de problema para despues guardarlo en bdd
-        /*$data['problema_diligencia'] = null;
-        if(isset($data['problema_diligencia_1'])){
-            $data['problema_diligencia']= $data['problema_diligencia_1'];
-        }
-        elseif(isset($data['problema_diligencia_2'])){
-            $data['problema_diligencia'] =$data['problema_diligencia_2'];
-        }*/
-        // 3. SOLO si el usuario subió un archivo NUEVO en este request, lo guardamos y actualizamos la variable
-    /*    if ($request->hasFile('foto')) {
-            $documento = $data["id"] . "-foto1.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto'), $documento);
-        }
-        
-        if ($request->hasFile('foto1')) {
-            $documento1 = $data["id"] . "-foto2.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto1'), $documento1);
-        }
-        
-        if ($request->hasFile('foto2')) {
-            $documento2 = $data["id"] . "-foto3.jpg";
-            Storage::disk('s3')->putFileAs('documentos_notificacion', $request->file('foto2'), $documento2);
-        }
-
-        // Validación de campos (todos opcionales)
-        $request->validate([
-            'quien_atiende'               => 'nullable',
-            'medio'                       => 'nullable',
-            'vialidad_notificacion'       => 'nullable',
-            'abundar_area'                => 'nullable',
-            'abundar_inmueble'            => 'nullable',
-            'nombre_notificacion'         => 'nullable',
-            'relacion_notificacion'       => 'nullable',
-            'puesto'                      => 'nullable',
-            'identificacion_notificacion' => 'nullable',
-            'motivo_identificacion'       => 'nullable',
-            'firma'                       => 'nullable',
-            'problema_diligencia'         => 'nullable',
-            'genero'                      => 'nullable',
-            'tez'                         => 'nullable',
-            'edad_filiacion'              => 'nullable',
-            'altura'                      => 'nullable',
-            'complexion'                  => 'nullable',
-            'cabello'                     => 'nullable',
-            'ojos'                        => 'nullable',
-            'particulares'                => 'nullable',
-            'especificar'                 => 'nullable',
-            'num_identificacion'          => 'nullable',
-        ]);
-
-        $seercitado = SeerCitados::find($data["id"]);
-        $estatusOriginal = $seercitado ? $seercitado->estatus : null;
-        $solicitud = SeerPerGeneral::where('id', $seercitado->id_solicitud)->first();
-        $municipio = Municipios::where('id', $seercitado->municipio_citado)->first();
-        $estado = Estados::where('id', $seercitado->estado_citado)->first();
-        $nombre_estado = $estado->nombre;
-        $nombre_municipio = $municipio->nombre;
-        $NUE = $solicitud->NUE;
-        $municipios = Municipios::all();
-        $estados = Estados::all();
-        $notificacion = SeerCitados::where('id_solicitud', $seercitado->id_solicitud)->pluck('notificacion')->first();
-
-        $hora_notificacion = $data["hora_notificacion"];
-        $tipo_llenado = $data["tipo_llenado"];
-        if(!isset($data["observaciones"])){
-            $data["observaciones"] = null;
-        }
-        $esVistaPrevia = isset($data['vista_previa']) && (string) $data['vista_previa'] === '1';
-
-        if(!$esVistaPrevia && $data["quien_atiende"] == 'EXHORTO'){
-            $data["estatus"] = 'Exhorto';
-            $notificacion = 'Exhorto';
-            $data["medio"]= null;
-            if($nombre_municipio == 'Morelia' || $nombre_municipio == 'Zitacuaro'){
-                $id_notificador = 57;
-            }
-            else if($nombre_municipio == 'Uruapan' || $nombre_municipio == 'Lázaro Cárdenas'){
-                $id_notificador = 58;
-
-            }
-            else if($nombre_municipio == 'Zamora' || $nombre_municipio == 'Sahuayo'){
-                $id_notificador = 59;
-            }
-        }
-
-        $estatusSeleccionado = $data['estatus'];
-
-        if ($esVistaPrevia && $estatusOriginal !== null) {
-            $data['estatus'] = $estatusOriginal;
-        }
-
-        // Tipo de llenado 1: actualizar un solo registro
-        if ($data["tipo_llenado"] == 1) {
-            SeerCitados::find($data["id"])
-                ->update([
-                    'estatus'                    => $data["estatus"],
-                    'observaciones'              => $data["observaciones"],
-                    'documento'                  => $documento,
-                    'documento1'                 => $documento1,
-                    'documento2'                 => $documento2,
-                    'fecha'                      => $fechaEspecifica,
-                    'quien_atiende'              => $data["quien_atiende"],
-                    'medio'                      => $data["medio"],
-                    'vialidad_notificacion'      => $data["vialidad_notificacion"],
-                    'abundar_area'               => $data["abundar_area"],
-                    'abundar_inmueble'           => $data["abundar_inmueble"],
-                    'nombre_notificacion'        => $data["nombre_notificacion"],
-                    'relacion_notificacion'      => $data["relacion_notificacion"],
-                    'puesto'                     => $data["puesto"],
-                    'identificacion_notificacion'=> $data["identificacion_notificacion"],
-                    'motivo_identificacion'      => $data["motivo_identificacion"],
-                    'firma'                       => $data["firma"],
-                    'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-                    'genero'                      => $data["genero"],
-                    'tez'                         => $data["tez"],
-                    'edad_filiacion'              => $data["edad_filiacion"],
-                    'altura'                      => $data["altura"],
-                    'complexion'                  => $data["complexion"],
-                    'cabello'                     => $data["cabello"],
-                    'ojos'                        => $data["ojos"],
-                    'particulares'                => $data["particulares"],
-                    'especificar'                 => $data["especificar"] ?? null,
-                    'giro_comercial'              => $data["giro_comercial"],
-                    'id_notificador'              => $id_notificador,
-                    'notificacion'                => $notificacion,
-                    'num_identificacion'          => $data["num_identificacion"],
-                ]);
-
-        } else {
-            // Tipo de llenado 2: actualizar varios registros de la misma solicitud
-            $solicitud = SeerCitados::find($data["id"]);
-            //$citados = SeerCitados::where('id_solicitud', $solicitud["id_solicitud"])->get();
-            
-            $citados = SeerCitados::where('id_solicitud', $solicitud["id_solicitud"])->where('id_notificador', $id_notificador)->where('estatus', 'pendiente')->get();
-
-            foreach ($citados as $citado) {
-                SeerCitados::find($citado["id"])
-                    ->update([
-                        'estatus'                    => $data["estatus"],
-                        'observaciones'              => $data["observaciones"],
-                        'documento'                  => $documento,
-                        'documento1'                 => $documento1,
-                        'documento2'                 => $documento2,
-                        'fecha'                      => $fechaEspecifica,
-                        'quien_atiende'              => $data["quien_atiende"],
-                        'medio'                      => $data["medio"],
-                        'vialidad_notificacion'      => $data["vialidad_notificacion"],
-                        'abundar_area'               => $data["abundar_area"],
-                        'abundar_inmueble'           => $data["abundar_inmueble"],
-                        'nombre_notificacion'        => $data["nombre_notificacion"],
-                        'relacion_notificacion'      => $data["relacion_notificacion"],
-                        'puesto'                     => $data["puesto"],
-                        'identificacion_notificacion'=> $data["identificacion_notificacion"],
-                        'motivo_identificacion'      => $data["motivo_identificacion"],
-                        'firma'                       => $data["firma"],
-                        'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-                        'genero'                      => $data["genero"],
-                        'tez'                         => $data["tez"],
-                        'edad_filiacion'              => $data["edad_filiacion"],
-                        'altura'                      => $data["altura"],
-                        'complexion'                  => $data["complexion"],
-                        'cabello'                     => $data["cabello"],
-                        'ojos'                        => $data["ojos"],
-                        'particulares'                => $data["particulares"],
-                        'especificar'                 => $data["especificar"] ?? null,
-                        'giro_comercial'              => $data["giro_comercial"],
-                        'id_notificador'              => $id_notificador,
-                        'notificacion'                => $notificacion,
-                        //'updated_at'                  => DB::raw("'" . $fechaEspecifica->format('Y-m-d H:i:s') . "'") //da un objeto "expression"
-                        'num_identificacion'          => $data["num_identificacion"],
-                    ]);
-                    
-            }
-        }
-        $registro = SeerCitados::find($data["id"]);
-        
-        $fecha_formateada = \Carbon\Carbon::parse($registro->fecha)->format('Y-m-d');
-        $hora_formateada  = \Carbon\Carbon::parse($registro->fecha)->format('H:i');
-
-        if($data["vista_previa"] == '0'){
-            // Redirigir al listado
-            return redirect()->route('seer');
-        }
-        else{
-            $url_pdf = null;
-            $estatus = $estatusSeleccionado;
-            // Evaluamos el estatus y el tipo de notificación exactamente igual que en tu index
-            //$estatus = $registro->estatus;
-            $tipo = $registro->tipo_notificacion; // Suponiendo que este campo está en tu tabla
-
-            if ($estatus === "Finalizado exitosamente") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('PDFRazonNoticacion', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No notificada") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('PDFInstructivo', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No exitosa se constituye") {
-                if ($tipo === "Citatorio") {
-                    $url_pdf = route('VerPDFNoExitConstituye', [$registro->id, $registro->id_solicitud]);
-                } elseif ($tipo === "Multa") {
-                    $url_pdf = route('PDFmulta', [$registro->id, $registro->id_solicitud]);
-                }
-            } 
-            elseif ($estatus === "No exitosa no se constituye") {
-                $url_pdf = route('PDFNoExitosaInt', [$registro->id, $registro->id_solicitud]);
-            }
-
-            // Retornamos la vista pasando la variable url_pdf
-            return view('notificaciones.vista_previa', compact('registro','municipios','estados', 'NUE', 'nombre_estado', 'nombre_municipio', 'url_pdf', 'hora_formateada','fecha_formateada', 'tipo_llenado', 'estatusSeleccionado'));
-            
-        }
-          
-    }*/
-    public function update_notificador(Request $request)
-    {
-        $data = $request->all();
-        $id_notificador_actual = auth()->id();
-        $fechaEspecifica = Carbon::parse($request->fecha_notificacion . ' ' . $request->hora_notificacion);
-        
-        // 1. Carga inicial optimizada
-    // $seercitado = SeerCitados::with(['solicitud', 'municipio', 'estado'])->findOrFail($data["id"]);
-        $seercitado = SeerCitados::find($data["id"]);
-        // 2. Manejo de archivos (se quedan los actuales o se suben nuevos)
-        $documentos = [
-            'doc'  => $request->hasFile('foto') ? $data["id"] . "-foto1.jpg" : ($seercitado->documento ?? "Sin documento"),
-            'doc1' => $request->hasFile('foto1') ? $data["id"] . "-foto2.jpg" : ($seercitado->documento1 ?? "Sin documento"),
-            'doc2' => $request->hasFile('foto2') ? $data["id"] . "-foto3.jpg" : ($seercitado->documento2 ?? "Sin documento")
-        ];
-
-        if ($request->hasFile('foto')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto'), $documentos['doc']);
-        if ($request->hasFile('foto1')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto1'), $documentos['doc1']);
-        if ($request->hasFile('foto2')) Storage::disk('s3')->putFileAs('documentos_notificacion/' . $seercitado->id_solicitud . '/', $request->file('foto2'), $documentos['doc2']);
-
-        // 3. Lógica de Estatus y Exhorto
-        $esVistaPrevia = isset($data['vista_previa']) && (string)$data['vista_previa'] === '1';
-        $nuevo_estatus = $data['estatus'];
-        $notificacion_valor = $seercitado->notificacion;
-        $id_notificador_final = $id_notificador_actual;
-
-        // Si NO es vista previa y es EXHORTO, aplicamos reglas de reasignación
-        if (!$esVistaPrevia && $data["quien_atiende"] === 'EXHORTO') {
-            $nuevo_estatus = 'Exhorto';
-            $notificacion_valor = 'Exhorto';
-            $nombre_mun = $seercitado->municipio->nombre ?? '';
-
-            $id_notificador_final = match ($nombre_mun) {
-                'Morelia', 'Zitacuaro' => 57,
-                'Uruapan', 'Lázaro Cárdenas' => 58,
-                'Zamora', 'Sahuayo' => 59,
-                default => $id_notificador_actual,
-            };
-        }
-
-        // 4. Array de actualización
-        $updatePayload = [
-            'estatus'                     => $esVistaPrevia ? ($seercitado->estatus ?? $nuevo_estatus) : $nuevo_estatus,
-            'observaciones'               => $data["observaciones"] ?? null,
-            'documento'                   => $documentos['doc'],
-            'documento1'                  => $documentos['doc1'],
-            'documento2'                  => $documentos['doc2'],
-            'fecha'                       => $fechaEspecifica,
-            'quien_atiende'               => $data["quien_atiende"],
-            'medio'                       => ($data["quien_atiende"] === 'EXHORTO') ? null : ($data["medio"] ?? null),
-            'vialidad_notificacion'       => $data["vialidad_notificacion"] ?? null,
-            'abundar_area'                => $data["abundar_area"] ?? null,
-            'abundar_inmueble'            => $data["abundar_inmueble"] ?? null,
-            'nombre_notificacion'         => $data["nombre_notificacion"] ?? null,
-            'relacion_notificacion'       => $data["relacion_notificacion"] ?? null,
-            'puesto'                      => $data["puesto"] ?? null,
-            'identificacion_notificacion' => $data["identificacion_notificacion"] ?? null,
-            'motivo_identificacion'       => $data["motivo_identificacion"] ?? null,
-            'firma'                       => $data["firma"] ?? null,
-            'problema_diligencia'         => $data["problema_diligencia"] ?? null,
-            'genero'                      => $data["genero"] ?? null,
-            'tez'                         => $data["tez"] ?? null,
-            'edad_filiacion'              => $data["edad_filiacion"] ?? null,
-            'altura'                      => $data["altura"] ?? null,
-            'complexion'                  => $data["complexion"] ?? null,
-            'cabello'                     => $data["cabello"] ?? null,
-            'ojos'                        => $data["ojos"] ?? null,
-            'particulares'                => $data["particulares"] ?? null,
-            'especificar'                 => $data["especificar"] ?? null,
-            'giro_comercial'              => $data["giro_comercial"] ?? null,
-            'id_notificador'              => $id_notificador_final,
-            'notificacion'                => $notificacion_valor,
-            'num_identificacion'          => $data["num_identificacion"] ?? null,
-        ];
-
-        // 5. Ejecutar actualización masiva o individual
-        if ($data["tipo_llenado"] == 1) {
-            $seercitado->update($updatePayload);
-        } else {
-            SeerCitados::where('id_solicitud', $seercitado->id_solicitud)
-                ->where('id_notificador', $id_notificador_actual)
-                ->where('estatus', 'pendiente')
-                ->update($updatePayload);
-        }
-
-        // 6. CONTROL DE FLUJO (Vista Previa vs Finalizar)
-        if (!$esVistaPrevia) {
-            // Caso vista_previa == '0': Redirigir al listado
-            return redirect()->route('seer')->with('success', 'Registro actualizado correctamente.');
-        }
-
-        // Caso vista_previa == '1': Preparar datos para la vista
-        // Volvemos a refrescar el modelo para tener los datos guardados
-        $seercitado->refresh(); 
-
-        return view('notificaciones.vista_previa', [
-            'registro'           => $seercitado,
-            'municipios'         => Municipios::all(), 
-            'estados'            => Estados::all(),    
-            'NUE'                => $seercitado->solicitud->NUE ?? '',
-            'nombre_estado'      => $seercitado->estado->nombre ?? '',
-            'nombre_municipio'   => $seercitado->municipio->nombre ?? '',
-            'url_pdf'            => $this->obtenerRutaPdf($seercitado, $nuevo_estatus),
-            'hora_formateada'    => $fechaEspecifica->format('H:i'),
-            'fecha_formateada'   => $fechaEspecifica->format('Y-m-d'),
-            'tipo_llenado'       => $data["tipo_llenado"],
-            'estatusSeleccionado'=> $nuevo_estatus
-        ]);
-    }
-    private function obtenerRutaPdf($registro, $estatus)
-    {
-        $tipo = $registro->tipo_notificacion;
-        
-        return match ($estatus) {
-            // "Recibe pero no firma" es exitosa: misma razón de notificación.
-            "Finalizado exitosamente", "Recibe pero no firma" => match ($tipo) {
-                "Citatorio" => route('PDFRazonNoticacion', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('PDFmultaNotificacion', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No notificada" => match ($tipo) {
-                "Citatorio" => route('PDFInstructivo', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('VerPDFMultaInstructivo', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No exitosa se constituye" => match ($tipo) {
-                "Citatorio" => route('VerPDFNoExitConstituye', [$registro->id, $registro->id_solicitud]),
-                "Multa"     => route('VerPDFMultaNoExitConstituye', [$registro->id, $registro->id_solicitud]),
-                default     => null
-            },
-            "No exitosa no se constituye" => route('PDFnotificadoNoexitosaNS', [$registro->id, $registro->id_solicitud]),
-            default => null
-        };
-    }
     public function store_enlace(Request $request, $id_citado){
         $data = $request->all();
         $registrosActualizados = SeerCitados::where('id', $id_citado)->where('id_solicitud', $data["id"])
@@ -4292,6 +3942,11 @@ class SeerController extends Controller
                  return redirect()->route('solicitudEnLineaCentro')->with('error', 'Sesión expirada o datos incompletos.');
              }
 
+             // Sin citados no se crea la solicitud.
+             if (empty($citados_data)) {
+                 return redirect()->back()->withErrors(['citados' => 'Debe agregar al menos un citado para concluir la solicitud.']);
+             }
+
              DB::beginTransaction();
              try {
                  // 1. Crear SeerPerGeneral
@@ -4612,6 +4267,11 @@ class SeerController extends Controller
                     // no-op
                 }
                 return redirect()->route('solicitudEnLinea')->with('error', 'Sesión expirada o datos incompletos.');
+            }
+
+            // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+            if (empty($citadosData)) {
+                return $this->regresarACapturaDeCitados('agregar_citado', $draftId);
             }
 
             //Si ya existen 5 solicitudes en seer_general para la delegación en la fecha de hoy no se guarda.
@@ -5181,8 +4841,10 @@ class SeerController extends Controller
                 $audienciaId = Audiencias::where('id_solicitud', $id_solicitud)->latest('id')->value('id');
             }
 
-            $citadosDelete = session('citados_edicion_delete', []);
+            // Citados marcados con "Eliminar": quedan en el historial con su motivo antes de borrarse.
+            $citadosDelete = \App\Support\CitadosBorrados::marcadosDe((int) $id_solicitud);
             if (!empty($citadosDelete)) {
+                \App\Support\CitadosBorrados::registrar((int) $id_solicitud, $citadosDelete, 'Revisar audiencia');
                 SeerCitados::where('id_solicitud', $id_solicitud)->whereIn('id', $citadosDelete)->delete();
             }
 
@@ -5250,6 +4912,13 @@ class SeerController extends Controller
                 $citado->save();
             }
 
+            // Una solicitud nunca se queda sin citados.
+            if (!SeerCitados::where('id_solicitud', $id_solicitud)->exists()) {
+                DB::rollBack();
+                session()->flash('preserve_edit_session', true);
+                return back()->withErrors(['citados' => \App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS]);
+            }
+
             // 6. Archivos adjuntos
             // La identificación que se reemplaza en Documentos es la del primer solicitante.
             $principal = $solicitantesForm[0] ?? [];
@@ -5262,7 +4931,7 @@ class SeerController extends Controller
             }
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
 
             // 7. Redirecciones
             if ($request->input('toquen') === 'iniciar_audiencia') {
@@ -5288,6 +4957,29 @@ class SeerController extends Controller
     }
 
     public function solicitante_edicion(Request $request){
+        // Los citados se borran y se vuelven a guardar con lo que trae el formulario:
+        // sin ninguno, la solicitud se quedaría sin citados.
+        if (count((array) $request->input('colonia_citado', [])) < 1) {
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(['citados' => \App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS]);
+        }
+
+        // Todo o nada: antes, un error a la mitad dejaba la solicitud con los citados ya borrados.
+        DB::beginTransaction();
+        try {
+            $respuesta = $this->guardarSolicitanteEdicion($request);
+            DB::commit();
+            \App\Support\CitadosBorrados::limpiarSesion();
+            return $respuesta;
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(['error' => 'Error al guardar la información: ' . $e->getMessage()]);
+        }
+    }
+
+    private function guardarSolicitanteEdicion(Request $request){
         $data = $request->all();
 
         //Se va asignar el conciliador y la sala
@@ -5379,8 +5071,8 @@ class SeerController extends Controller
             SeerSolicitante::where('id_solicitud', $data["id"])->update(['calle3' => $data["calle3_solicitante"] ]);
         }
 
-        //Citados
-        SeerCitados::where('id_solicitud',$data["id"])->delete();
+        //Citados: se actualizan por id (SincronizarCitados); sólo se borran los marcados con "Eliminar".
+        $filasCitados = [];
         $cont = count($data["colonia_citado"]);
         for($i = 0; $i < $cont; $i++) {
 
@@ -5436,8 +5128,9 @@ class SeerController extends Controller
             if(isset($data["calle2"])){
                 SeerSolicitante::where('id_solicitud', $data["id"])->update(['calle2' => $data["calle2_citado"] ]);
             }
-            SeerCitados::create($data_insert);
+            $filasCitados[] = $data_insert;
         }
+        \App\Support\SincronizarCitados::sincronizar((int) $data["id"], (array) ($data["id_citado"] ?? []), $filasCitados, 'Corrección de solicitud');
 
         $solActual = SeerSolicitante::where('id_solicitud', $data['id'])->first();
         $curpBase = $data['curp_solicitante'] ?? ($data['curp'] ?? ($solActual->curp ?? ('solicitud_' . $data['id'])));
@@ -5497,6 +5190,13 @@ class SeerController extends Controller
         $id_solicitud = $request->input('id');
         if (Audiencias::where('id_solicitud', $id_solicitud)->exists()) {
             return back()->withErrors('Esta solicitud ya ha sido confirmada o se está procesando actualmente.');
+        }
+
+        // Los citados se borran y se vuelven a guardar con lo que trae el formulario:
+        // sin ninguno, la solicitud quedaría confirmada sin citados.
+        if (count((array) $request->input('colonia_citado', [])) < 1) {
+            session()->flash('preserve_edit_session', true);
+            return back()->withErrors(\App\Support\CitadosBorrados::MENSAJE_SIN_CITADOS . ' Agregue un citado antes de confirmar.');
         }
 
         $id_user = auth()->id();
@@ -5695,9 +5395,9 @@ class SeerController extends Controller
             }
             $delegacion->update($estatusGeneral);
 
-            // 9. Procesamiento y Limpieza de Citados con Bulk Insert optimizado
-            SeerCitados::where('id_solicitud', $id_solicitud)->delete();
-            
+            // 9. Citados: se actualizan por id (SincronizarCitados), conservando el id y las
+            // columnas que no vienen en el formulario. Sólo se borran los marcados con
+            // "Eliminar", que antes quedan en el historial.
             $citadosInsert = [];
             $coloniasCitados = $request->input('colonia_citado', []);
             $cont = count($coloniasCitados);
@@ -5779,19 +5479,25 @@ class SeerController extends Controller
                     'audiencia_id'        => $audienciaCreated->id,
                     'traductor'           => $traductorVal,
                     'lenguaje'            => $lenguajeVal,
-                    'created_at'          => Carbon::now(),
-                    'updated_at'          => Carbon::now()
                 ];
             }
 
-            SeerCitados::insert($citadosInsert);
+            $citados = \App\Support\SincronizarCitados::sincronizar(
+                (int) $id_solicitud,
+                (array) $request->input('id_citado', []),
+                $citadosInsert,
+                'Confirmar solicitud'
+            );
+
+            // Antes los citados se reinsertaban al confirmar y su created_at quedaba con la
+            // hora de confirmación: Notificaciones ordena por esa fecha (lo recién confirmado
+            // sale arriba). Se conserva ese comportamiento sin cambiarles el id.
+            $ahora = Carbon::now();
+            SeerCitados::whereIn('id', $citados->pluck('id'))->update(['created_at' => $ahora, 'updated_at' => $ahora]);
 
             // 10. GENERACIÓN ÚNICA DEL PDF (Eliminamos el doble renderizado)
             $solicitud   = $delegacion;
             $solicitante = $solActual;
-            $citados = collect($citadosInsert)->map(function($item) {
-                return (object) $item;
-            });
 
             $pdf = \PDF::loadView('PDF/Solicitudes/acuseConfirmacion', compact('id_solicitud','solicitud','solicitante','citados'))
                 ->setPaper('a4', 'portrait')
@@ -5812,7 +5518,7 @@ class SeerController extends Controller
             //Mail::to($userMailData['email'])->send(new MailAceptacion($pdfContent, $userMailData));
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
             
             return redirect()->route('solicitudes_pendientes');
 
@@ -5874,7 +5580,8 @@ class SeerController extends Controller
     }
 
     public function cancelar_edicion(Request $request){
-        session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+        \App\Support\CitadosBorrados::limpiarSesion();
+        session()->forget('motivos_edicion_delete');
         
         if ($request->has('id')) {
             $id = $request->input('id');
@@ -6053,22 +5760,18 @@ class SeerController extends Controller
     }
 
     public function borrar_citado_edicion(Request $request){
-        $data = $request->all();
-        $id = $data["borrar"];
-
-        if (strpos($id, 'new_') === 0) {
-             $citadosNew = session('citados_edicion_new', []);
-             $citadosNew = array_filter($citadosNew, function($c) use ($id) {
-                 return $c['id'] !== $id;
-             });
-             session(['citados_edicion_new' => $citadosNew]);
-        } else {
-             // SeerCitados::find($data["borrar"])->delete();
-             $deleted = session('citados_edicion_delete', []);
-             $deleted[] = $id;
-             session(['citados_edicion_delete' => $deleted]);
-        }
+        // No borra todavía: lo marca en la sesión y se borra al guardar la pantalla.
+        // No deja quitar el último citado y pide el motivo para el historial (App\Support\CitadosBorrados).
+        $error = \App\Support\CitadosBorrados::marcar(
+            (int) $request->input('id'),
+            (string) $request->input('borrar'),
+            $request->input('motivo')
+        );
         session()->flash('preserve_edit_session', true);
+
+        if ($error) {
+            return back()->withErrors(['citados' => $error]);
+        }
 
         return back()->with('success', 'Citado borrado correctamente. Guarde los cambios para confirmar.');
     }
@@ -6318,6 +6021,15 @@ class SeerController extends Controller
     }
     */
     public function iniciar_audiencia($id) {
+        $audienciaEnCaptura = session("audiencia_id_{$id}");
+        if ((string) request()->query('audiencia_id', '') === '' && session('preserve_edit_session') && $audienciaEnCaptura) {
+            session()->reflash();
+            return redirect()->route('inicioAudiencia', array_merge(request()->query(), [
+                'id' => $id,
+                'audiencia_id' => $audienciaEnCaptura,
+            ]));
+        }
+
         if (!session('preserve_edit_session')) {
             session()->forget("audiencia_data_{$id}");
         }
@@ -7242,7 +6954,7 @@ class SeerController extends Controller
     public function seleccionar_abogado(Request $request){
         $data = $request->all();
         $id = $data["solicitud"];
-        $audienciaId = $request->input('audiencia_id');
+        $audienciaId = $request->input('audiencia_id') ?: session("audiencia_id_{$id}");
 
         $sessionKey = "audiencia_data_{$id}";
 
@@ -7952,6 +7664,12 @@ class SeerController extends Controller
 
         $sessionKey = "audiencia_data_{$id}";
         
+        if ($rechazo = $this->rechazoSinComparecencia($id, $sessionKey)) {
+            session()->flash('preserve_edit_session', true);
+            return redirect()->route('inicioAudiencia', ['id' => $id, 'audiencia_id' => $audienciaId])
+                ->with('error', $rechazo);
+        }
+
         if (session()->has($sessionKey)) {
             $sessionData = session($sessionKey);
             
@@ -8070,6 +7788,49 @@ class SeerController extends Controller
             return redirect()->route('todas_audiencias');
         }
          
+    }
+
+    /**
+     * Motivo para no pasar a parte3, o null si al menos un citado de la captura comparece.
+     * Tipo 1 (audiencias.blade): el citado tiene abogado (id_abogado). Tipo 2
+     * (audienciasPatronal.blade): comparecencia 'Si'. La persona física (id_fisica) no cuenta.
+     */
+    private function rechazoSinComparecencia($id, string $sessionKey): ?string
+    {
+        $citados = session($sessionKey)['citados'] ?? null;
+        $contexto = [
+            'solicitud'    => $id,
+            'audiencia_id' => request()->input('audiencia_id'),
+            'bandera'      => request()->input('bandera'),
+            'usuario'      => auth()->id(),
+        ];
+
+        if ($citados === null) {
+            \Log::warning('Audiencia: se intentó continuar sin la captura en sesión', $contexto);
+            return 'La captura de la audiencia ya no estaba disponible (¿se abrió en otra pestaña?). Revisa los representantes y vuelve a continuar.';
+        }
+
+        $tipoSolicitud = (int) SeerPerGeneral::where('id', $id)->value('tipo_solicitud');
+        $comparece = collect($citados)->contains(function ($c) use ($tipoSolicitud) {
+            if ($tipoSolicitud === 2) {
+                return ($c->comparecencia ?? null) === 'Si';
+            }
+            return (int) ($c->id_abogado ?? 0) > 0;
+        });
+
+        if ($comparece) {
+            return null;
+        }
+
+        \Log::warning('Audiencia: se intentó continuar sin comparecencias en la captura', $contexto + [
+            'citados' => collect($citados)->map(fn ($c) => [
+                'id'            => $c->id,
+                'id_abogado'    => $c->id_abogado ?? null,
+                'comparecencia' => $c->comparecencia ?? null,
+            ])->values()->all(),
+        ]);
+
+        return 'Ningún citado tiene comparecencia registrada. Revisa los representantes antes de continuar.';
     }
 
     public function mis_solicitudes(){
@@ -8459,7 +8220,7 @@ class SeerController extends Controller
                             'descripcion'   => $data["descripcion_pagos"][$i],
                             'estatus'       => "Pendiente",
                             'delegacion'    => $sede_a_guardar,
-                            'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                            'tipo_pago'     => "Audiencia",
                         ];
                         $monto = $monto + $data["monto_pagos"][$i];
                         Pagos::create($data_pagos);
@@ -9943,20 +9704,10 @@ class SeerController extends Controller
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
 
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-
-        /*$audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->first();*/
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
-        $citados = SeerCitados::where("id_solicitud", $solicitud->id)->where('tipo_notificacion', '!=', 'Multa')->get();
+        // La audiencia consultada (?audiencia_id=) o la última de la solicitud
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, request()->query('audiencia_id'));
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
+        $citados = $this->citadosNoConciliacion($solicitud->id, $audiencia);
         $html = '<html>
             <head>
                 <meta charset="utf-8">
@@ -10111,7 +9862,8 @@ class SeerController extends Controller
 
     public function solicitud_audiencia_revisar($id, Request $request) {
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $user = auth()->user(); // Ya trae el objeto, no necesitas buscarlo por ID de nuevo
@@ -10329,10 +10081,7 @@ class SeerController extends Controller
         }
 
         $resultados = $solicitudes->map(function ($solicitud) {
-            $audiencias = Audiencias::where('id_solicitud', $solicitud->id)
-                ->orderBy('numero_audiencia')
-                ->orderBy('id')
-                ->get();
+            $audiencias = $this->audienciasParaRetroceso($solicitud->id);
 
             $ultima = $audiencias->last();
 
@@ -10392,10 +10141,7 @@ class SeerController extends Controller
             return back()->withErrors('La solicitud no existe.');
         }
 
-        $audiencias = Audiencias::where('id_solicitud', $id)
-            ->orderBy('numero_audiencia')
-            ->orderBy('id')
-            ->get();
+        $audiencias = $this->audienciasParaRetroceso($id);
 
         $ultima = $audiencias->last();
 
@@ -10497,6 +10243,11 @@ class SeerController extends Controller
         return view('ratificaciones.retroceso_audiencia', compact('delegaciones'));
     }
 
+    private function audienciasParaRetroceso($idSolicitud)
+    {
+        return Audiencias::where('id_solicitud', $idSolicitud)->orderBy('id')->get();
+    }
+
     public function buscar_retroceso_audiencia(Request $request)
     {
         $prefijosDisponibles = $this->prefijosDelegacionAudiencia();
@@ -10532,10 +10283,7 @@ class SeerController extends Controller
         }
 
         $resultados = $solicitudes->map(function ($solicitud) {
-            $audiencias = Audiencias::where('id_solicitud', $solicitud->id)
-                ->orderBy('numero_audiencia')
-                ->orderBy('id')
-                ->get();
+            $audiencias = $this->audienciasParaRetroceso($solicitud->id);
 
             $ultima = $audiencias->last();
 
@@ -10543,10 +10291,9 @@ class SeerController extends Controller
                 return trim($citado->nombre . ' ' . $citado->primer_apellido . ' ' . $citado->segundo_apellido);
             });
 
-            // Con una sola audiencia y ninguna previamente reagendada no hay nada
-            // a lo que retroceder (no existe una audiencia anterior que restaurar).
-            $existeReagendada = $audiencias->whereIn('estatus', ['No conciliacion reagendada', 'Reagendada'])->isNotEmpty();
-            $retrocedible = $ultima !== null && (!($audiencias->count() === 1 && !$existeReagendada && $ultima->estatus === 'Pendiente'));
+            $retrocedible = $ultima !== null
+                && in_array($ultima->estatus, self::RETROCESO_AUDIENCIA_ESTATUS, true)
+                && !($ultima->estatus === 'Pendiente' && $audiencias->count() < 2);
 
             $estatusAudiencia = $ultima->estatus ?? null;
             if ($ultima && $ultima->estatus === 'Pendiente') {
@@ -10637,22 +10384,17 @@ class SeerController extends Controller
             return back()->withErrors('La solicitud no existe.');
         }
 
-        $ultima = Audiencias::where('id_solicitud', $id)
-            ->orderBy('numero_audiencia')
-            ->orderBy('id')
-            ->get()
-            ->last();
+        $audiencias = $this->audienciasParaRetroceso($id);
+        $ultima     = $audiencias->last();
 
         if (!$ultima) {
             return back()->withErrors('La solicitud no tiene audiencias que retroceder.');
         }
 
-        $totalAudiencias  = Audiencias::where('id_solicitud', $id)->count();
-        $existeReagendada = Audiencias::where('id_solicitud', $id)
-            ->whereIn('estatus', ['No conciliacion reagendada', 'Reagendada'])
-            ->exists();
+        // Audiencia a la que se regresa si la última se elimina.
+        $anterior = $audiencias->count() > 1 ? $audiencias->slice(-2, 1)->first() : null;
 
-        if (($totalAudiencias === 1 && !$existeReagendada && $ultima->estatus ==='Pendiente')) {
+        if ($ultima->estatus === 'Pendiente' && !$anterior) {
             return back()->withErrors('No hay una audiencia anterior a la cual retroceder.');
         }
 
@@ -10664,79 +10406,94 @@ class SeerController extends Controller
             return back()->withErrors(\App\Support\RetrocesoDelDia::AVISO);
         }
 
+        // Estatus validos para el switch
+        if (!in_array($ultima->estatus, self::RETROCESO_AUDIENCIA_ESTATUS, true)) {
+            return back()->withErrors("La última audiencia está en estatus \"{$ultima->estatus}\"; no se puede retroceder desde aquí.");
+        }
+
         $estatusPrevioS = $solicitud->estatus;
         $estatusPrevioA = $ultima->estatus;
 
-        DB::transaction(function () use ($id, $solicitud, $ultima, $estatusPrevioS, $estatusPrevioA) {
-            // Lo borrado y modificado queda en retrocesos / retroceso_detalles.
-            $retroceso = RetrocesoRecorder::iniciar('audiencia', $solicitud, request('motivo'));
+        try {
+            DB::transaction(function () use ($id, $solicitud, $ultima, $anterior, $estatusPrevioS, $estatusPrevioA) {
+                // Lo borrado y modificado queda en retrocesos / retroceso_detalles.
+                $retroceso = RetrocesoRecorder::iniciar('audiencia', $solicitud, request('motivo'));
 
-            $conciliador = SeerPerConciliador::where('id_solicitud', $id)->orderBy('id', 'desc')->first();
-            if($conciliador){
-                $retroceso->eliminar($conciliador);
-            }
+                $conciliador = SeerPerConciliador::where('id_solicitud', $id)->orderBy('id', 'desc')->first();
+                if($conciliador){
+                    $retroceso->eliminar($conciliador);
+                }
 
-            $retroceso->actualizar($solicitud, [
-                'estatus'   =>  'Confirmado',
-                'observaciones' => null,
-            ]);
+                $retroceso->actualizar($solicitud, [
+                    'estatus'   =>  'Confirmado',
+                    'observaciones' => null,
+                ]);
             
-            switch($ultima->estatus) {
-                case 'Archivada':
-                case 'Incompetencia':
-                case 'Desistimiento':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    break;
-                case 'Archivada en Audiencia':
-                case 'No conciliacion':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
-                    break;
-                case 'Conciliacion':
-                case 'Reinstalacion':
-                    $retroceso->actualizar($ultima, [
-                        'estatus'   =>  'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
+                switch($ultima->estatus) {
+                    case 'Archivada':
+                    case 'Incompetencia':
+                    case 'Desistimiento':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        break;
+                    case 'Archivada en Audiencia':
+                    case 'No conciliacion':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
+                        break;
+                    case 'Conciliacion':
+                    case 'Reinstalacion':
+                        $retroceso->actualizar($ultima, [
+                            'estatus'   =>  'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id)->where('tipo_notificacion', 'Multa'));
 
-                    $retroceso->borrar(Pagos::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    $retroceso->borrar(Concepto::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    $retroceso->borrar(Deducciones::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
-                    break;
-                case 'Pendiente':
-                    $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id));
-                    $retroceso->eliminar($ultima);
-                    $anterior = Audiencias::where('id_solicitud', $id)
-                        ->orderBy('numero_audiencia')
-                        ->orderBy('id')
-                        ->get()
-                        ->last();
-                    $retroceso->actualizar($anterior, [
-                        'estatus'   => 'Pendiente',
-                    ]);
-                    $retroceso->borrar(SeerPerConciliador::where('id_solicitud', $solicitud->id)->where('audiencia_id', $anterior->id));
-                    break;
-                default:
-                    break;
-            }
+                        $retroceso->borrar(Pagos::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        $retroceso->borrar(Concepto::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        $retroceso->borrar(Deducciones::where('id_solicitud', $id)->where('tipo_pago', 'Audiencia'));
+                        break;
+                    case 'Pendiente':
+                        $retroceso->borrar(SeerCitados::where('id_solicitud', $solicitud->id)->where('audiencia_id', $ultima->id));
+                        $retroceso->eliminar($ultima);
+                        $retroceso->actualizar($anterior, [
+                            'estatus'   => 'Pendiente',
+                        ]);
+                        $retroceso->borrar(SeerPerConciliador::where('id_solicitud', $solicitud->id)->where('audiencia_id', $anterior->id));
+                        break;
+                    default:
+                        break;
+                }
 
-            $retroceso->terminar();
+                $retroceso->terminar();
 
-            Log::warning('Retroceso de audiencia aplicado', [
-                'retroceso_id'      => $retroceso->id(),
+                Log::warning('Retroceso de audiencia aplicado', [
+                    'retroceso_id'      => $retroceso->id(),
+                    'solicitud_id'      => $id,
+                    'NUE'               => $solicitud->NUE,
+                    'estatus_previo'    => $estatusPrevioS,
+                    'audiencia_id'      => $ultima->id,
+                    'audiencia_estatus' => $estatusPrevioA,
+                    'user_id'           => auth()->id(),
+                    'user'              => auth()->user()->name ?? null,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            // Rollback de contingencia
+            Log::error('Falló el retroceso de audiencia', [
                 'solicitud_id'      => $id,
                 'NUE'               => $solicitud->NUE,
-                'estatus_previo'    => $estatusPrevioS,
                 'audiencia_id'      => $ultima->id,
                 'audiencia_estatus' => $estatusPrevioA,
                 'user_id'           => auth()->id(),
-                'user'              => auth()->user()->name ?? null,
+                'error'             => $e->getMessage(),
             ]);
-        });
+            report($e);
+
+            return back()->withErrors('No se pudo aplicar el retroceso; no se modificó ningún registro. El detalle quedó en el log.');
+        }
 
         return back()->with('success', "Retroceso aplicado al NUE {$solicitud->NUE}.");
     }
@@ -10859,7 +10616,8 @@ class SeerController extends Controller
 
     public function solicitudes_pendientes_editar($id){
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $id_user = auth()->user()->id;
@@ -11669,7 +11427,8 @@ class SeerController extends Controller
     //Consultar solicitud por parte del solicitante
     public function solicitud_consultarSolicitante($id){
         if (!session('preserve_edit_session')) {
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete', 'motivos_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
+            session()->forget('motivos_edicion_delete');
         }
 
         $id_user = auth()->user()->id;
@@ -11797,8 +11556,8 @@ class SeerController extends Controller
         }
 
 
-        //Citados
-        SeerCitados::where('id_solicitud',$data["id"])->delete();
+        //Citados: se actualizan por id (SincronizarCitados); sólo se borran los marcados con "Eliminar".
+        $filasCitados = [];
         $cont = count($data["colonia_citado"]);
         for($i = 0; $i < $cont; $i++) {
                 $foto1 = $data["imagen_domicilio1"][$i] ?? 'Sin documento';
@@ -11866,8 +11625,9 @@ class SeerController extends Controller
             if(isset($data["rfc"])){
                 $data_insert["rfc"] =  $data["rfc"][$i];
             }
-            SeerCitados::create($data_insert);
+            $filasCitados[] = $data_insert;
         }
+        \App\Support\SincronizarCitados::sincronizar((int) $data["id"], (array) ($data["id_citado"] ?? []), $filasCitados, 'Corrección del solicitante');
             
         //Documentos
         if(isset($data["curp"])){
@@ -11887,7 +11647,7 @@ class SeerController extends Controller
         SeerPerGeneral::find($data["id"])->update(['estatus' => "Pendiente" ]);
 
             DB::commit();
-            session()->forget(['citados_edicion_new', 'citados_edicion_delete']);
+            \App\Support\CitadosBorrados::limpiarSesion();
             return redirect()->route('mis_solicitudes'); 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -12298,8 +12058,13 @@ class SeerController extends Controller
         $id = auth()->user()->id;
         $user = User::find($id);
 
-        $audienciaId = $data['audiencia_id']; 
+        $audienciaId = $data['audiencia_id'];
         $solicitud = SeerPerGeneral::find($audienciaId);
+
+        // Sin citados no se suben documentos (el botón también se bloquea en la lista).
+        if (!SeerCitados::where('id_solicitud', $audienciaId)->exists()) {
+            return back()->withErrors(['documentoExpediente' => 'La solicitud no tiene citados: agregue al menos uno antes de subir documentos.']);
+        }
 
         if ($request->hasFile('documentoExpediente')) {
             $file = $request->file('documentoExpediente');
@@ -15999,8 +15764,17 @@ class SeerController extends Controller
             ->get()
             ->groupBy('id_solicitud');
 
+        // Solicitudes con al menos un citado (de cualquier tipo): sin citados se bloquean
+        // "Subir Documento" y "Documentos" en la lista.
+        $conCitados = DB::table('seer_citados')
+            ->whereIn('id_solicitud', $idsSolicitudes)
+            ->distinct()
+            ->pluck('id_solicitud')
+            ->flip();
+
         // 6. Transformación limpia usando through() (Preserva la estructura de paginación)
-        $solicitudes->through(function ($solicitud) use ($citadosSolicitud) { 
+        $solicitudes->through(function ($solicitud) use ($citadosSolicitud, $conCitados) {
+            $solicitud->tiene_citados = isset($conCitados[$solicitud->id]);
             // Nombre del solicitante
             $solicitud->nombre = $solicitud->solicitante->nombre ?? 'Sin solicitante';
             $solicitud->telefono = $solicitud->solicitante->telefono1 ?? 'Sin número';
@@ -17153,8 +16927,18 @@ class SeerController extends Controller
                 $citadosData = session($this->draftSessionKey('citados_data', $draftId), []);
                 $excepcionData = session($this->draftSessionKey('excepcion_data', $draftId));
 
+                if (! $this->borradorSolicitudAuxCompleto($solicitudData)) {
+                    DB::rollBack();
+
+                    return $this->borradorSolicitudAuxVencido($draftId);
+                }
                 if (!$solicitudData || !$solicitanteData) {
                     return redirect()->back()->with('error', 'No hay datos de solicitud en la sesión.');
+                }
+                // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+                if (empty($citadosData)) {
+                    DB::rollBack();
+                    return $this->regresarACapturaDeCitados('agrega_citadoAux', $draftId);
                 }
                 //para obtener los valores de solicittanteData se debe usar $solicitanteData['campo']
 
@@ -17347,6 +17131,9 @@ class SeerController extends Controller
             $citadosData = session($this->draftSessionKey('citados_data', $draftId)); // En AuxP es 1 citado (array)
             $excepcionData = session($this->draftSessionKey('excepcion_data', $draftId));
 
+            if (! $this->borradorSolicitudAuxCompleto($solicitudData)) {
+                return $this->borradorSolicitudAuxVencido($draftId);
+            }
             if (!$solicitudData || !$solicitanteData || !$citadosData) {
                 return redirect()->back()->with('error', 'No hay datos de solicitud en la sesión.');
             }
@@ -17856,6 +17643,10 @@ class SeerController extends Controller
 
         // DraftId por pestaña/proceso (debe venir como hidden input en los forms)
         $draftId = $this->resolveSolicitudDraftId($request);
+        // Si el borrador ya no tiene el primer paso, no se sigue: hay que volver a empezar.
+        if ($id === 'session' && ! $this->borradorSolicitudAuxCompleto(session($this->draftSessionKey('solicitud_data', $draftId)))) {
+            return $this->borradorSolicitudAuxVencido($draftId);
+        }
         $this->renewSolicitudAuxLock(); // mantener proceso vivo
 
         //validando información
@@ -18076,6 +17867,10 @@ class SeerController extends Controller
 
         // DraftId por pestaña/proceso (debe venir como hidden input en los forms)
         $draftId = $this->resolveSolicitudDraftId($request);
+        // Si el borrador ya no tiene el primer paso, no se sigue: hay que volver a empezar.
+        if ($id_solicitud === 'session' && ! $this->borradorSolicitudAuxCompleto(session($this->draftSessionKey('solicitud_data', $draftId)))) {
+            return $this->borradorSolicitudAuxVencido($draftId);
+        }
         $this->renewSolicitudAuxLock(); // mantener proceso vivo
 
         //validando información
@@ -19766,13 +19561,76 @@ class SeerController extends Controller
         return back()->with('success', 'Citado agregado correctamente, puedes agregar otro o continuar.');
     }
     public function mostrar_noConciliacion($id) {
-        $citados = SeerCitados::select('id','nombre','primer_apellido','segundo_apellido')->where('tipo_notificacion', '!=', 'Multa')->where('id_solicitud', $id)->get();
+        $audiencia = $this->audienciaNoConciliacion($id, request()->query('audiencia_id'));
+        $citados = $this->citadosNoConciliacion($id, $audiencia)
+            ->map(function ($c) {
+                $calle = implode(' ', array_filter([
+                    $c->tipo_vialidad, $c->calle, $c->n_ext ? '#' . $c->n_ext : null, $c->n_int ? 'int. ' . $c->n_int : null,
+                ]));
 
-        if ($citados->isEmpty()) {
-            return redirect()->back()->with('error', 'No hay constancias para esta solicitud.');
-        }
+                return $c->only(['id', 'nombre', 'primer_apellido', 'segundo_apellido']) + [
+                    'domicilio' => implode(', ', array_filter([$calle, $c->colonia, $c->cp ? 'C.P. ' . $c->cp : null])),
+                ];
+            })
+            ->values();
+
+        // Petición AJAX del modal: sin citados devuelve la lista vacía ("No hay registros disponibles.")
         return response()->json($citados);
     }
+
+    private function audienciaNoConciliacion($idSolicitud, $audienciaId = null): ?Audiencias
+    {
+        if ($audienciaId) {
+            $audiencia = Audiencias::where('id_solicitud', $idSolicitud)->where('id', $audienciaId)->first();
+            if ($audiencia) {
+                return $audiencia;
+            }
+        }
+
+        return Audiencias::where('id_solicitud', $idSolicitud)
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+    }
+
+    private function citadosNoConciliacion($idSolicitud, ?Audiencias $audiencia)
+    {
+        $audienciaId = $audiencia ? (int) $audiencia->id : null;
+        $esDeLaAudiencia = fn ($c) => $audienciaId !== null && (int) $c->audiencia_id === $audienciaId;
+
+        return SeerCitados::where('id_solicitud', $idSolicitud)
+            ->where(fn ($q) => $q->whereNull('tipo_notificacion')->orWhere('tipo_notificacion', '!=', 'Multa'))
+            ->get()
+            ->sortBy([
+                fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
+                fn ($a, $b) => $b->id <=> $a->id,
+            ])
+            ->unique(fn ($c) => $this->claveCitado($c))
+            ->sortBy([
+                fn ($a, $b) => $esDeLaAudiencia($b) <=> $esDeLaAudiencia($a),
+                fn ($a, $b) => $a->id <=> $b->id,
+            ])
+            ->values();
+    }
+
+    // Mismo citado = mismo nombre y mismo domicilio (los campos que imprime la constancia)
+    private function claveCitado($citado): string
+    {
+        $normalizar = fn ($valor) => trim(preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii((string) $valor))));
+
+        $nombre = $normalizar(implode(' ', [$citado->nombre, $citado->primer_apellido, $citado->segundo_apellido]));
+        if ($nombre === '') {
+            return 'id:' . $citado->id;
+        }
+
+        $domicilio = array_map($normalizar, [
+            $citado->tipo_vialidad, $citado->calle, $citado->n_ext, $citado->n_int,
+            $citado->colonia, $citado->cp, $citado->municipio_citado, $citado->estado_citado,
+        ]);
+
+        return $nombre . '|' . implode('|', $domicilio);
+    }
+
     // Genera de manera individual las constancias de no conciliación para cada citado
     public function VerPDFNoConciliacionIndividual($id_citado) {
         $citado = SeerCitados::find($id_citado);
@@ -19780,15 +19638,8 @@ class SeerController extends Controller
         $solicitante = SeerPerGeneral::join("seer_solicitante", "seer_solicitante.id_solicitud", "=", "seer_general.id")
             ->where("seer_solicitante.id_solicitud", "=", $solicitud->id)
             ->first();
-        $conciliador  = User::join("audiencias","audiencias.id_conciliador","=","users.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud["id"])
-            ->latest('audiencias.created_at')
-            ->select('users.name')
-            ->first();
-        $audiencia = SeerPerGeneral::join("audiencias", "audiencias.id_solicitud", "=", "seer_general.id")
-            ->where("audiencias.id_solicitud", "=", $solicitud->id)
-            ->latest('audiencias.created_at')
-            ->first();
+        $audiencia = $this->audienciaNoConciliacion($solicitud->id, request()->query('audiencia_id'));
+        $conciliador = User::select('name')->find($audiencia->id_conciliador ?? null);
         $municipio = Municipios::find($citado->municipio_citado);
         $municipioEmpresa = $municipio ? $municipio->nombre : 'No definido';
         $estado = Estados::find($citado->estado_citado);
@@ -20501,7 +20352,7 @@ class SeerController extends Controller
                         'descripcion'   => $data["descripcion_pagos"][$i],
                         'estatus'       => "Pendiente",
                         'delegacion'    => $sede_a_guardar,
-                        'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                        'tipo_pago'     => "Audiencia",
                     ];
                     $monto = $monto + $data["monto_pagos"][$i];
                     Pagos::create($data_pagos);
@@ -20836,7 +20687,7 @@ class SeerController extends Controller
                         'descripcion'   => $data["descripcion_pagos"][$i],
                         'estatus'       => "Pendiente",
                         'delegacion'    => $sede_a_guardar,
-                        'tipo_pago'     => $data["tipo_pagoAgenda"][$i],
+                        'tipo_pago'     => "Audiencia",
                     ];
                     $monto = $monto + $data["monto_pagos"][$i];
                     Pagos::create($data_pagos);
@@ -21364,6 +21215,11 @@ class SeerController extends Controller
 
             if (!$solicitudData) {
                 return redirect()->back()->withErrors(['msg' => 'No se encontraron datos activos de la solicitud en la sesión.']);
+            }
+
+            // Sin citados no se crea la solicitud: regresa a la captura de citados con el borrador intacto.
+            if (empty($citadosData)) {
+                return $this->regresarACapturaDeCitados('agregar_citado', $draftId);
             }
 
             DB::beginTransaction();

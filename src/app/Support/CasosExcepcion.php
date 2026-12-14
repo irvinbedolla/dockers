@@ -362,6 +362,66 @@ class CasosExcepcion
                 ->when(self::conFormato(), fn ($q) => $q->whereNotNull('x.terminado_at')));
     }
 
+    /** Estatus de cita con los que ya no se atiende el caso. */
+    public const ESTATUS_CERRADOS = ['expirada', 'cancelada'];
+
+    /**
+     * ¿La cita ya no se puede atender? Si se canceló o expiró (no llegó) y no
+     * tiene formato terminado. Con formato terminado se sigue pudiendo ver.
+     */
+    public static function citaCerrada(?object $cita, ?string $terminadoAt = null): bool
+    {
+        return $cita !== null
+            && in_array(strtolower((string) $cita->estatus), self::ESTATUS_CERRADOS, true)
+            && empty($terminadoAt);
+    }
+
+    /**
+     * Bandeja "Citas y turnos": las citas de excepción del periodo (por atender,
+     * en borrador o atendidas) y, además, las que se cerraron como "No es caso
+     * de excepción" en el periodo (salen bloqueadas). Éstas ya no están marcadas
+     * (FormatoExcepcion::reclasificar pone exepcion = 'No' y puede moverles
+     * fecha y hora), así que se buscan por su formato y por el día en que se
+     * terminó.
+     */
+    public static function citasDelPeriodo(string $desde, string $hasta): Builder
+    {
+        return DB::table('recepcion as r')
+            ->when(FlujoCita::migrado(), fn ($q) => $q->where('r.es_prueba', 0))
+            ->where(function ($w) use ($desde, $hasta) {
+                $w->where(fn ($q) => $q->where('r.exepcion', 'Si')->whereBetween('r.fecha', [$desde, $hasta]))
+                    ->when(self::conFormato(), fn ($q) => $q->orWhereExists(fn ($s) => $s->select(DB::raw(1))
+                        ->from('seer_casos_excepcion as xn')
+                        ->whereColumn('xn.id_turno', 'r.id')
+                        ->where('xn.resultado', 'no_excepcion')
+                        ->whereBetween('xn.terminado_at', [$desde.' 00:00:00', $hasta.' 23:59:59'])));
+            });
+    }
+
+    /**
+     * Enviados desde Mi módulo: citas ("r") con un borrador que dejó un
+     * orientador o auxiliar (FormatoExcepcion::enviarDesdeModulo) y que el
+     * departamento todavía no termina. También salen en citas() (enviarDesdeModulo
+     * marca la cita); esta lista es para verlos aparte.
+     */
+    public static function enviados(): Builder
+    {
+        return DB::table('recepcion as r')
+            ->when(FlujoCita::migrado(), fn ($q) => $q->where('r.es_prueba', 0))
+            ->whereExists(fn ($s) => $s->select(DB::raw(1))->from('seer_casos_excepcion as x')
+                ->whereColumn('x.id_turno', 'r.id')
+                ->whereNotNull('x.enviado_por')
+                ->whereNull('x.terminado_at'));
+    }
+
+    /** Ya existen las columnas del envío desde Mi módulo. */
+    public static function conEnvio(): bool
+    {
+        static $hay = null;
+
+        return $hay ??= self::conFormato() && Schema::hasColumn('seer_casos_excepcion', 'enviado_por');
+    }
+
     /** Solicitudes de excepción ("g"). */
     public static function solicitudes(): Builder
     {

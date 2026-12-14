@@ -269,18 +269,36 @@
                                             @endcan
                                             <td class="text-center">
                                                 <div class="rt-acciones">
+                                                    {{-- Sin citados se bloquean Subir Documento y Documentos (el servidor también rechaza la subida). --}}
+                                                    @php $sinCitados = !($solicitud->tiene_citados ?? true); @endphp
                                                     @can('solicitudes_subir_documentos')
-                                                        <button type="button" class="btn tn-boton-dorado btn-sm open-expediente-modal" data-bs-toggle="modal" data-bs-target="#expediente" data-id="{{ $solicitud->id }}">
-                                                            <i class="bi bi-upload me-1"></i> Subir Documento
-                                                        </button>
+                                                        @if($sinCitados)
+                                                            <span class="d-block" title="La solicitud no tiene citados: agregue al menos uno para subir documentos.">
+                                                                <button type="button" class="btn tn-boton-dorado btn-sm w-100" disabled>
+                                                                    <i class="bi bi-upload me-1"></i> Subir Documento
+                                                                </button>
+                                                            </span>
+                                                        @else
+                                                            <button type="button" class="btn tn-boton-dorado btn-sm open-expediente-modal" data-bs-toggle="modal" data-bs-target="#expediente" data-id="{{ $solicitud->id }}">
+                                                                <i class="bi bi-upload me-1"></i> Subir Documento
+                                                            </button>
+                                                        @endif
                                                     @endcan
 
                                                     @if(in_array($solicitud->estatus, ['Archivada', 'Incompetencia', 'Comparecencia', 'Reagendada', 'No conciliacion', 'Incumplimiento', 'Conciliacion', 'Concluida', 'Reinstalacion', 'Confirmado', 'Desistimiento', 'Prevencion', 'Canalizada']))
                                                         <div class="dropdown">
                                                             @can('solicitudes_ver_documentos')
-                                                                <button class="btn btn-outline-secondary btn-sm dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                                                    <i class="bi bi-folder2-open me-1"></i> Documentos
-                                                                </button>
+                                                                @if($sinCitados)
+                                                                    <span class="d-block" title="La solicitud no tiene citados: agregue al menos uno para ver sus documentos.">
+                                                                        <button class="btn btn-outline-secondary btn-sm dropdown-toggle w-100" type="button" disabled>
+                                                                            <i class="bi bi-folder2-open me-1"></i> Documentos
+                                                                        </button>
+                                                                    </span>
+                                                                @else
+                                                                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                                                        <i class="bi bi-folder2-open me-1"></i> Documentos
+                                                                    </button>
+                                                                @endif
                                                             @endcan
                                                             <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                                                 <li>
@@ -861,6 +879,7 @@
                                 <tr>
                                     <td style="text-align: left;">
                                         <strong>${registro.nombre} ${registro.primer_apellido} ${registro.segundo_apellido || ''}</strong>
+                                        ${registro.domicilio ? `<br><small class="text-muted">${$('<div>').text(registro.domicilio).html()}</small>` : ''}
                                     </td>
                                     <td>
                                         <a href="${finalPdfUrl}" class="btn btn-danger btn-sm" target="_blank">
