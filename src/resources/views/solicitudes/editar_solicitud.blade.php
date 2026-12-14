@@ -1214,6 +1214,7 @@
                                                 <div class="col-xs-12 col-sm-6 col-md-3">
                                                     <div class="form-group">
                                                         <label for="password">Colonia<span style="color:red;"> (*)</span></label>
+                                                        <input type="hidden" name="id_citado[]" value="{{ $citado->id ?? ($citado['id'] ?? '') }}">
                                                         <input type="text" class="form-control" name="colonia_citado[]" value="{{ $citado['colonia'] ?? '' }}" required>
                                                         <div class="invalid-feedback">
                                                             El campo colonia es obligatorio.
