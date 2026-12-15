@@ -2,8 +2,8 @@
 @section('title', 'Gestión de Roles')
 
 {{--
-    Una tarjeta por rol: usuarios que lo tienen, permisos y módulos a los que
-    entra. El módulo sale del primer tramo del nombre del permiso
+    Una tarjeta por rol: usuarios que lo tienen, permisos y áreas a las que
+    entra. El área sale del primer tramo del nombre del permiso
     (solicitudes_ver → Solicitudes).
 --}}
 
@@ -11,7 +11,7 @@
     use Illuminate\Support\Str;
 
     // Sólo los prefijos que no se leen bien tal cual; los demás van capitalizados.
-    $nombresModulo = [
+    $nombresArea = [
         'asesoria'   => 'Asesoría',
         'audiencia'  => 'Audiencias',
         'bloqueo'    => 'Bloqueo de sede',
@@ -24,10 +24,10 @@
         'retroceso'  => 'Retrocesos',
         'sinotifico' => 'SiNotifico',
     ];
-    $modulosDe = fn ($role) => $role->permissions
-        ->countBy(function ($permiso) use ($nombresModulo) {
+    $areasDe = fn ($role) => $role->permissions
+        ->countBy(function ($permiso) use ($nombresArea) {
             $prefijo = Str::before($permiso->name, '_');
-            return $nombresModulo[$prefijo] ?? Str::ucfirst($prefijo);
+            return $nombresArea[$prefijo] ?? Str::ucfirst($prefijo);
         })
         ->sortDesc();
     // Un icono distinto por rol, para ubicarlo de un vistazo. La clave es el nombre
@@ -324,7 +324,7 @@
             <div class="rl-barra">
                 <div class="rl-buscar">
                     <i class="bi bi-search"></i>
-                    <input type="search" id="rl-buscar" placeholder="Buscar por rol o módulo" aria-label="Buscar por rol o módulo" autocomplete="off">
+                    <input type="search" id="rl-buscar" placeholder="Buscar por rol o área" aria-label="Buscar por rol o área" autocomplete="off">
                 </div>
                 <span class="rl-conteo" id="rl-conteo" aria-live="polite">{{ $roles->count() }} {{ $roles->count() === 1 ? 'rol' : 'roles' }}</span>
             </div>
@@ -332,19 +332,19 @@
             <div class="rl-grid">
                 @foreach ($roles as $role)
                     @php
-                        $modulos = $modulosDe($role);
+                        $areas = $areasDe($role);
                         $permisos = $role->permissions->count();
-                        $ocultos = max(0, $modulos->count() - $chipsVisibles);
+                        $ocultos = max(0, $areas->count() - $chipsVisibles);
                     @endphp
-                    <article class="tn-tarjeta rl-rol" data-buscar="{{ $role->name }} {{ $modulos->keys()->implode(' ') }}" @if ($loop->index >= $porPagina) hidden @endif>
+                    <article class="tn-tarjeta rl-rol" data-buscar="{{ $role->name }} {{ $areas->keys()->implode(' ') }}" @if ($loop->index >= $porPagina) hidden @endif>
                         <div class="rl-cabeza">
                             <span class="rl-icono"><i class="bi bi-{{ $iconosRol[Str::slug($role->name)] ?? 'shield-lock' }}"></i></span>
                             <div class="rl-titulo">
                                 <h4 class="rl-nombre">{{ $role->name }}</h4>
-                                @if ($modulos->isEmpty())
+                                @if ($areas->isEmpty())
                                     <span class="rl-resumen rl-resumen--vacio">Sin permisos</span>
                                 @else
-                                    <span class="rl-resumen">{{ $modulos->count() }} {{ $modulos->count() === 1 ? 'módulo' : 'módulos' }}</span>
+                                    <span class="rl-resumen">{{ $areas->count() }} {{ $areas->count() === 1 ? 'área' : 'áreas' }}</span>
                                 @endif
                             </div>
                             @can('roles_eliminar')
@@ -383,13 +383,13 @@
                             </div>
 
                             <div class="rl-chips">
-                                @forelse ($modulos as $modulo => $cuantos)
-                                    <span class="rl-chip" title="{{ $cuantos }} {{ $cuantos === 1 ? 'permiso' : 'permisos' }}" @if ($loop->index >= $chipsVisibles) hidden @endif>{{ $modulo }}</span>
+                                @forelse ($areas as $area => $cuantos)
+                                    <span class="rl-chip" title="{{ $cuantos }} {{ $cuantos === 1 ? 'permiso' : 'permisos' }}" @if ($loop->index >= $chipsVisibles) hidden @endif>{{ $area }}</span>
                                 @empty
                                     <span class="rl-sin">Sin permisos asignados</span>
                                 @endforelse
                                 @if ($ocultos)
-                                    <button type="button" class="rl-chip rl-chip--mas" aria-expanded="false" aria-label="Ver {{ $ocultos }} módulos más" data-mas="+{{ $ocultos }}">+{{ $ocultos }}</button>
+                                    <button type="button" class="rl-chip rl-chip--mas" aria-expanded="false" aria-label="Ver {{ $ocultos }} áreas más" data-mas="+{{ $ocultos }}">+{{ $ocultos }}</button>
                                 @endif
                             </div>
 
@@ -510,7 +510,7 @@
                     var abrir = boton.getAttribute('aria-expanded') !== 'true';
                     extras.forEach(function (chip) { chip.hidden = !abrir; });
                     boton.setAttribute('aria-expanded', abrir);
-                    boton.setAttribute('aria-label', abrir ? 'Ver menos módulos' : etiqueta);
+                    boton.setAttribute('aria-label', abrir ? 'Ver menos áreas' : etiqueta);
                     boton.textContent = abrir ? 'Ver menos' : boton.dataset.mas;
                 });
             });
