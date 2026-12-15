@@ -53,5 +53,12 @@ docker exec "$CONTENEDOR" php artisan optimize:clear
 docker exec "$CONTENEDOR" php artisan optimize
 docker exec "$CONTENEDOR" php artisan permission:cache-reset
 
+# El worker de la cola carga el código y la configuración una sola vez, al
+# arrancar: hay que pedirle que se reinicie para que tome lo nuevo. "up -d"
+# lo crea si todavía no existe (--no-deps: no toca los demás contenedores).
+echo "==> Reiniciando el worker de la cola"
+docker compose up -d --no-deps queue
+docker exec -u www-data siconcilio-queue php artisan queue:restart
+
 echo ""
 echo "==> Deploy terminado: $(git log -1 --format='%h %s')"
