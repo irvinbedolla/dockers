@@ -82,7 +82,10 @@
                 (<a href="{{ route('atencion.formulario') }}" target="_blank" rel="noopener">/atencion-tramite-conciliacion</a>)</span>
         </div>
         @if ($migrado)
-            <a class="btn btn-outline-secondary btn-sm" href="{{ route('estadisticas.atencion.descargar', $base) }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-secondary btn-sm" href="{{ route('estadisticas.atencion.descargar', $base) }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+                <a class="btn btn-sm" style="background:#CEA845;color:#2E3C3D;font-weight:700" href="{{ route('estadisticas.turnos.presentacion', array_filter(['sede' => $f['sede']])) }}" title="Informe de citas y atención en PowerPoint, desde que iniciaron las citas en línea"><i class="bi bi-easel2"></i> Presentación</a>
+            </div>
         @endif
     </div>
 
@@ -183,6 +186,9 @@
                 </div>
             </div>
         </div>
+
+        {{-- Ranking de conciliadores, tendencia e índice por sede --}}
+        @include('estadisticas.atencion._ranking')
 
         {{-- Imparcialidad --}}
         <div class="tn-tarjeta ea-bloque">
