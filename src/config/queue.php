@@ -42,6 +42,14 @@ return [
             'after_commit' => false,
         ],
 
+        'poderes' => [
+            'driver' => 'database',
+            'table' => 'jobs',
+            'queue' => 'poderes',
+            'retry_after' => 960,
+            'after_commit' => true,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => 'localhost',

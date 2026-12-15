@@ -40,6 +40,29 @@ services:
       - db
       - s3-storage
 
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: laravel-app
+    container_name: siconcilio-queue
+    restart: unless-stopped
+    user: www-data
+    command: php artisan queue:work poderes --queue=poderes --sleep=5 --tries=3 --timeout=900 --max-time=3600
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+    volumes:
+      - ./src:/var/www
+    networks:
+      - vpc-public-network
+      - vpc-private-network
+    depends_on:
+      - db
+      - s3-storage
+
   # [Simulación RDS Aurora MySQL 8.0 Serverless]
   # Removimos los puertos expuestos hacia afuera (ports: "3307:3306") para emular que está oculta 
   # en una subred privada detrás de la VPC. Solo la instancia de la app tiene acceso a ella.

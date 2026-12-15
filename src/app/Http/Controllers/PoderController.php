@@ -952,8 +952,8 @@ class PoderController extends Controller
 
     public function publico(Request $request)
     {
-        // Los documentos se revisan y se dejan listos (repetidos enlazados, los
-        // pesados reducidos) antes de crear nada: ver validarPdfs() y prepararDocumentos().
+        // Los documentos se revisan y se dejan listos (repetidos enlazados)
+        // antes de crear nada: ver validarPdfs() y prepararDocumentos().
         if ($request->input('tipoPersona') === 'Moral') {
             [$requeridos, $opcionales] = [['documentoIne_Moral', 'documentoRepresentacion_Moral', 'documentoPoder'], ['documentoAnexo']];
         } elseif ($request->input('representate') === 'No') {
@@ -1420,7 +1420,7 @@ class PoderController extends Controller
     /**
      * Tamaño máximo de cada PDF al subirlo, en KB. El acta constitutiva y el
      * documento que acredita la personería suelen ser escaneos largos: se
-     * aceptan hasta 150 MB y lo que pase de 20 MB se reduce antes de guardarse
+     * aceptan hasta 150 MB y lo que pase de 20 MB se reduce en segundo plano
      * (ver App\Support\DocumentosPoder). Los demás, hasta 10 MB.
      * PDF_GRANDE_KB debe coincidir con upload_max_filesize del pool "poderes"
      * de PHP-FPM (php-fpm-poderes.conf); los dos, con limite_archivos.js.
@@ -1515,8 +1515,9 @@ class PoderController extends Controller
     }
 
     /**
-     * Deja listos los PDF del envío (repetidos enlazados y los pesados ya
-     * reducidos) antes de crear o tocar el registro. Ver App\Support\DocumentosPoder.
+     * Deja listos los PDF del envío (repetidos enlazados) antes de crear o tocar
+     * el registro; los de más de 20 MB se reducen después de guardarse, en
+     * segundo plano. Ver App\Support\DocumentosPoder.
      */
     private function prepararDocumentos(Request $request, array $campos): DocumentosPoder
     {
@@ -1527,7 +1528,7 @@ class PoderController extends Controller
             array_diff($campos, self::DOCUMENTOS_GRANDES),
         ));
 
-        return DocumentosPoder::preparar($request, $campos, self::DOCUMENTOS);
+        return DocumentosPoder::preparar($request, $campos);
     }
 
     /**
