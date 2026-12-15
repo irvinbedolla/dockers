@@ -2,8 +2,9 @@
 @section('title', 'Gestión de Roles')
 
 {{--
-    Una tarjeta por rol: usuarios que lo tienen, permisos y áreas a las que
-    entra. El área sale del primer tramo del nombre del permiso
+    Cada rol con los usuarios que lo tienen, sus permisos y las áreas a las que
+    entra: tabla en computadora, tarjetas en móvil (la misma tabla, con CSS).
+    El área sale del primer tramo del nombre del permiso
     (solicitudes_ver → Solicitudes).
 --}}
 
@@ -46,7 +47,7 @@
         'turnos'                         => 'ticket-perforated',
     ];
     $chipsVisibles = 4;
-    $porPagina = 8;
+    $porPagina = 12;
 @endphp
 
 @section('page_css')
@@ -98,20 +99,36 @@
         }
         .rl-conteo { color: var(--tn-suave); font-size: 13.5px; }
 
-        .rl-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-            gap: 16px;
-        }
         /* Sin overflow: hidden, para no recortar el menú de los tres puntos. */
-        .rl-rol {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            transition: border-color .15s ease, box-shadow .15s ease;
+        .rl-tabla {
+            width: 100%;
+            /* Anchos fijos: las columnas no se mueven al cambiar de página. */
+            table-layout: fixed;
+            border: 1px solid var(--tn-borde);
+            border-radius: 12px;
+            border-collapse: separate;
+            border-spacing: 0;
+            background: #fff;
         }
-        .rl-rol[hidden], .rl-chip[hidden], .rl-vacio[hidden], .rl-paginas[hidden] { display: none; }
-        .rl-rol:hover { border-color: var(--tn-verde-claro); box-shadow: 0 6px 18px rgba(46, 60, 61, .08); }
+        .rl-tabla th {
+            padding: 13px 16px;
+            background: var(--tn-verde);
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .rl-tabla th:first-child { width: 30%; border-top-left-radius: 11px; }
+        .rl-tabla th:last-child { border-top-right-radius: 11px; }
+        .rl-tabla td { padding: 12px 16px; border-bottom: 1px solid #EEF2F2; vertical-align: middle; }
+        .rl-tabla th:first-child, .rl-tabla td:first-child { padding-left: 20px; }
+        .rl-tabla th:last-child, .rl-tabla td:last-child { padding-right: 20px; }
+        .rl-tabla .rl-dato { width: 98px; text-align: right; white-space: nowrap; }
+        .rl-tabla th.rl-areas, .rl-tabla td.rl-areas { padding-left: 32px; }
+        .rl-tabla .rl-acciones { width: 172px; text-align: right; }
+        .rl-rol { transition: background-color .15s ease; }
+        .rl-rol:hover { background: #FAFBFB; }
+        .rl-tabla[hidden], .rl-rol[hidden], .rl-chip[hidden], .rl-vacio[hidden], .rl-paginas[hidden] { display: none; }
 
         .rl-cabeza { display: flex; align-items: center; gap: 12px; }
         .rl-icono {
@@ -122,14 +139,13 @@
             height: 40px;
             border-radius: 10px;
             background: #EDF1F1;
-            color: #456061;
+            color: #7B8A8B;
             font-size: 18px;
         }
-        .rl-titulo { flex: 1 1 auto; min-width: 0; }
         .rl-nombre {
-            margin: 0;
+            min-width: 0;
             color: var(--tn-tinta);
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 700;
             line-height: 1.25;
             overflow-wrap: anywhere;
@@ -146,18 +162,10 @@
         .rl-eliminar, .rl-eliminar:hover, .rl-eliminar:focus { color: #8C1D40; }
         .rl-eliminar:hover, .rl-eliminar:focus, .rl-eliminar:active { background: #F6E4EA; color: #8C1D40; }
 
-        .rl-datos { display: flex; gap: 10px; }
-        .rl-dato {
-            flex: 1 1 0;
-            padding: 8px 12px;
-            border-radius: 8px;
-            background: var(--tn-fondo);
-            color: var(--tn-suave);
-            font-size: 12.5px;
-        }
-        .rl-dato strong { display: block; color: var(--tn-tinta); font-size: 18px; line-height: 1.3; }
+        .rl-dato strong { color: var(--tn-tinta); font-size: 15px; }
+        .rl-dato span { display: none; }
 
-        .rl-chips { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; flex: 1 1 auto; }
+        .rl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
         .rl-chip {
             padding: 3px 10px;
             border: 0;
@@ -172,12 +180,13 @@
         .rl-chip--mas:hover { background: #F4E7C0; }
         .rl-sin { color: var(--tn-suave); font-size: 12.5px; }
 
+        .rl-botones { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
         .rl-editar {
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
-            padding: 8px 14px;
+            padding: 6px 14px;
             border: 1px solid var(--tn-verde);
             border-radius: 8px;
             color: var(--tn-verde);
@@ -186,7 +195,20 @@
         }
         .rl-editar:hover { background: var(--tn-verde); color: #fff; text-decoration: none; }
 
-        .rl-nuevo:focus-visible, .rl-editar:focus-visible, .rl-mas:focus-visible, .rl-chip--mas:focus-visible {
+        .rl-borrar {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            height: 36px;
+            border: 1px solid #E3C3CE;
+            border-radius: 8px;
+            background: #fff;
+            color: #8C1D40;
+        }
+        .rl-borrar:hover { background: #8C1D40; border-color: #8C1D40; color: #fff; }
+        .rl-botones .dropdown { display: none; }
+
+        .rl-nuevo:focus-visible, .rl-editar:focus-visible, .rl-borrar:focus-visible, .rl-mas:focus-visible, .rl-chip--mas:focus-visible {
             outline: 2px solid var(--tn-dorado);
             outline-offset: 2px;
         }
@@ -208,87 +230,50 @@
 
         .rl-vacio { padding: 48px 20px; text-align: center; color: var(--tn-suave); }
 
-        /* En escritorio el detalle siempre está a la vista y su envoltura no cuenta. */
-        .rl-detalle { display: contents; }
-        .rl-resumen, .rl-abrir, .rl-eliminar-movil { display: none; }
-
-        /* Móvil: cada rol es un desplegable. */
+        /* Móvil: cada fila se acomoda como tarjeta y el encabezado sólo se lee en voz alta. */
         @media (max-width: 767.98px) {
             .rl-buscar { flex: 1 1 100%; }
-            .rl-grid { gap: 10px; }
-            .rl-rol { padding: 14px 16px; gap: 0; }
-            .rl-rol.is-abierto { border-color: var(--tn-verde-claro); }
-            .rl-cabeza { position: relative; }
-            .rl-cabeza .dropdown { display: none; }
 
-            .rl-resumen {
-                display: inline-block;
-                margin-top: 5px;
-                padding: 2px 10px;
-                border-radius: 999px;
-                background: #EEF2F2;
-                color: var(--tn-verde);
-                font-size: 12px;
-                font-weight: 700;
-            }
-            .rl-resumen--vacio { background: #FBF4E1; color: #7A5D10; }
-
-            .rl-abrir {
+            .rl-tabla:not([hidden]) { display: block; border: 0; background: none; }
+            .rl-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            .rl-tabla tbody {
                 display: grid;
-                place-items: center;
-                flex: 0 0 auto;
-                width: 34px;
-                height: 34px;
-                border: 0;
-                background: transparent;
-                color: var(--tn-suave);
+                grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+                gap: 14px;
             }
-            /* El toque vale en todo el encabezado, no sólo en la flecha. */
-            .rl-abrir::after { content: ""; position: absolute; inset: -14px -16px; border-radius: 12px; }
-            .rl-abrir:focus { outline: none; }
-            .rl-abrir:focus-visible::after { outline: 2px solid var(--tn-dorado); }
-            .rl-abrir i { transition: transform .2s ease; }
-            .is-abierto .rl-abrir i { transform: rotate(180deg); }
-
-            .rl-detalle { display: none; }
-            .is-abierto .rl-detalle {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 12px 10px;
-                margin-top: 14px;
-                padding-top: 12px;
-                border-top: 1px solid var(--tn-borde);
-            }
-            .rl-datos { flex: 1 1 100%; flex-direction: column; gap: 6px; }
-            .rl-dato {
-                display: flex;
-                flex-direction: row-reverse;
-                align-items: center;
-                justify-content: space-between;
-                padding: 0;
-                background: none;
-                font-size: 14px;
-            }
-            .rl-dato span { text-transform: capitalize; }
-            .rl-dato strong { font-size: 15px; }
-            .rl-chips { flex: 1 1 100%; }
-            .rl-chip--mas { min-width: 40px; }
-
-            .rl-editar, .rl-eliminar-movil { flex: 1 1 0; min-height: 44px; }
-            .rl-eliminar-movil {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-                border: 1px solid #E3C3CE;
-                border-radius: 8px;
+            .rl-rol:not([hidden]) {
+                position: relative;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-rows: auto auto 1fr auto;
+                gap: 14px 10px;
+                padding: 18px 20px;
+                border: 1px solid var(--tn-borde);
+                border-radius: 12px;
                 background: #fff;
-                color: #8C1D40;
-                font-weight: 600;
             }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            .rl-abrir i { transition: none; }
+            .rl-tabla .rl-rol td { display: block; width: auto; padding: 0; border: 0; }
+            .rl-tabla .rl-rol td:not(.rl-dato) { grid-column: 1 / -1; }
+
+            .rl-cabeza { min-height: 40px; padding-right: 40px; }
+            .rl-nombre { font-size: 16px; }
+
+            .rl-tabla .rl-rol td.rl-dato {
+                padding: 8px 12px;
+                border-radius: 8px;
+                background: var(--tn-fondo);
+                color: var(--tn-suave);
+                font-size: 12.5px;
+                text-align: left;
+            }
+            .rl-dato strong { display: block; font-size: 18px; line-height: 1.3; }
+            .rl-dato span { display: inline; }
+
+            .rl-editar { flex: 1 1 auto; min-height: 44px; }
+            /* Los tres puntos suben a la esquina de la tarjeta. */
+            .rl-borrar { display: none; }
+            .rl-botones .dropdown { display: block; position: absolute; top: 16px; right: 12px; }
+            .rl-mas { width: 44px; height: 44px; }
         }
     </style>
 @endsection
@@ -313,85 +298,88 @@
                 <span class="rl-conteo" id="rl-conteo" aria-live="polite">{{ $roles->count() }} {{ $roles->count() === 1 ? 'rol' : 'roles' }}</span>
             </div>
 
-            <div class="rl-grid">
-                @foreach ($roles as $role)
-                    @php
-                        $areas = $areasDe($role);
-                        $permisos = $role->permissions->count();
-                        $ocultos = max(0, $areas->count() - $chipsVisibles);
-                    @endphp
-                    <article class="tn-tarjeta rl-rol" data-buscar="{{ $role->name }} {{ $areas->keys()->implode(' ') }}" @if ($loop->index >= $porPagina) hidden @endif>
-                        <div class="rl-cabeza">
-                            <span class="rl-icono"><i class="bi bi-{{ $iconosRol[Str::slug($role->name)] ?? 'shield-lock' }}"></i></span>
-                            <div class="rl-titulo">
-                                <h4 class="rl-nombre">{{ $role->name }}</h4>
-                                @if ($areas->isEmpty())
-                                    <span class="rl-resumen rl-resumen--vacio">Sin permisos</span>
-                                @else
-                                    <span class="rl-resumen">{{ $areas->count() }} {{ $areas->count() === 1 ? 'área' : 'áreas' }}</span>
-                                @endif
-                            </div>
-                            @can('roles_eliminar')
-                                <div class="dropdown">
-                                    <button type="button" class="rl-mas" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Más opciones de {{ $role->name }}">
-                                        <i class="bi bi-three-dots-vertical"></i>
-                                    </button>
-                                    <div class="dropdown-menu dropdown-menu-end">
-                                        <form method="POST" action="{{ route('roles.destroy', $role->id) }}" class="mb-0" id="rl-eliminar-{{ $role->id }}"
-                                              data-eliminar-rol="{{ $role->name }}" data-usuarios="{{ $role->users_count }}">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="dropdown-item rl-eliminar">
-                                                <i class="bi bi-trash me-2"></i>Eliminar
+            <table class="rl-tabla" id="rl-tabla" @if ($roles->isEmpty()) hidden @endif>
+                <thead>
+                    <tr>
+                        <th scope="col">Rol</th>
+                        <th scope="col" class="rl-dato">Usuarios</th>
+                        <th scope="col" class="rl-dato">Permisos</th>
+                        <th scope="col" class="rl-areas">Áreas</th>
+                        @canany(['roles_editar', 'roles_eliminar'])
+                            <th scope="col" class="rl-acciones">Acciones</th>
+                        @endcanany
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($roles as $role)
+                        @php
+                            $areas = $areasDe($role);
+                            $permisos = $role->permissions->count();
+                            $ocultos = max(0, $areas->count() - $chipsVisibles);
+                        @endphp
+                        <tr class="rl-rol" data-buscar="{{ $role->name }} {{ $areas->keys()->implode(' ') }}" @if ($loop->index >= $porPagina) hidden @endif>
+                            <td>
+                                <div class="rl-cabeza">
+                                    <span class="rl-icono"><i class="bi bi-{{ $iconosRol[Str::slug($role->name)] ?? 'shield-lock' }}"></i></span>
+                                    <span class="rl-nombre">{{ $role->name }}</span>
+                                </div>
+                            </td>
+                            <td class="rl-dato">
+                                <strong>{{ number_format($role->users_count) }}</strong>
+                                <span>{{ $role->users_count === 1 ? 'usuario' : 'usuarios' }}</span>
+                            </td>
+                            <td class="rl-dato">
+                                <strong>{{ $permisos }}</strong>
+                                <span>{{ $permisos === 1 ? 'permiso' : 'permisos' }}</span>
+                            </td>
+                            <td class="rl-areas">
+                                <div class="rl-chips">
+                                    @forelse ($areas as $area => $cuantos)
+                                        <span class="rl-chip" title="{{ $cuantos }} {{ $cuantos === 1 ? 'permiso' : 'permisos' }}" @if ($loop->index >= $chipsVisibles) hidden @endif>{{ $area }}</span>
+                                    @empty
+                                        <span class="rl-sin">Sin permisos asignados</span>
+                                    @endforelse
+                                    @if ($ocultos)
+                                        <button type="button" class="rl-chip rl-chip--mas" aria-expanded="false" aria-label="Ver {{ $ocultos }} áreas más" data-mas="+{{ $ocultos }}">+{{ $ocultos }}</button>
+                                    @endif
+                                </div>
+                            </td>
+                            @canany(['roles_editar', 'roles_eliminar'])
+                                <td class="rl-acciones">
+                                    <div class="rl-botones">
+                                        @can('roles_editar')
+                                            <a class="rl-editar" href="{{ route('roles.edit', $role->id) }}" onclick="editar_rol();">
+                                                <i class="bi bi-pencil-square"></i> Editar
+                                            </a>
+                                        @endcan
+                                        @can('roles_eliminar')
+                                            {{-- En computadora va a la vista; en móvil, dentro de los tres puntos. Ambos envían el mismo formulario. --}}
+                                            <button type="submit" form="rl-eliminar-{{ $role->id }}" class="rl-borrar" title="Eliminar" aria-label="Eliminar {{ $role->name }}">
+                                                <i class="bi bi-trash"></i>
                                             </button>
-                                        </form>
+                                            <div class="dropdown">
+                                                <button type="button" class="rl-mas" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Más opciones de {{ $role->name }}">
+                                                    <i class="bi bi-three-dots-vertical"></i>
+                                                </button>
+                                                <div class="dropdown-menu dropdown-menu-end">
+                                                    <form method="POST" action="{{ route('roles.destroy', $role->id) }}" class="mb-0" id="rl-eliminar-{{ $role->id }}"
+                                                          data-eliminar-rol="{{ $role->name }}" data-usuarios="{{ $role->users_count }}">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="dropdown-item rl-eliminar">
+                                                            <i class="bi bi-trash me-2"></i>Eliminar
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        @endcan
                                     </div>
-                                </div>
-                            @endcan
-                            {{-- Sólo en móvil: abre y cierra el detalle de la tarjeta. --}}
-                            <button type="button" class="rl-abrir" aria-expanded="false" aria-controls="rl-detalle-{{ $role->id }}" aria-label="Detalle de {{ $role->name }}">
-                                <i class="bi bi-chevron-down"></i>
-                            </button>
-                        </div>
-
-                        <div class="rl-detalle" id="rl-detalle-{{ $role->id }}">
-                            <div class="rl-datos">
-                                <div class="rl-dato">
-                                    <strong>{{ number_format($role->users_count) }}</strong>
-                                    <span>{{ $role->users_count === 1 ? 'usuario' : 'usuarios' }}</span>
-                                </div>
-                                <div class="rl-dato">
-                                    <strong>{{ $permisos }}</strong>
-                                    <span>{{ $permisos === 1 ? 'permiso' : 'permisos' }}</span>
-                                </div>
-                            </div>
-
-                            <div class="rl-chips">
-                                @forelse ($areas as $area => $cuantos)
-                                    <span class="rl-chip" title="{{ $cuantos }} {{ $cuantos === 1 ? 'permiso' : 'permisos' }}" @if ($loop->index >= $chipsVisibles) hidden @endif>{{ $area }}</span>
-                                @empty
-                                    <span class="rl-sin">Sin permisos asignados</span>
-                                @endforelse
-                                @if ($ocultos)
-                                    <button type="button" class="rl-chip rl-chip--mas" aria-expanded="false" aria-label="Ver {{ $ocultos }} áreas más" data-mas="+{{ $ocultos }}">+{{ $ocultos }}</button>
-                                @endif
-                            </div>
-
-                            @can('roles_editar')
-                                <a class="rl-editar" href="{{ route('roles.edit', $role->id) }}" onclick="editar_rol();">
-                                    <i class="bi bi-pencil-square"></i> Editar
-                                </a>
-                            @endcan
-                            @can('roles_eliminar')
-                                {{-- En móvil sustituye al menú de tres puntos; envía el mismo formulario. --}}
-                                <button type="submit" form="rl-eliminar-{{ $role->id }}" class="rl-eliminar-movil">
-                                    <i class="bi bi-trash"></i> Eliminar
-                                </button>
-                            @endcan
-                        </div>
-                    </article>
-                @endforeach
-            </div>
+                                </td>
+                            @endcanany
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
 
             <nav class="rl-paginas" id="rl-paginas" aria-label="Páginas de roles" hidden></nav>
 
@@ -417,7 +405,7 @@
                 return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
             }
 
-            var tarjetas = Array.prototype.map.call(document.querySelectorAll('.rl-rol'), function (el) {
+            var filas = Array.prototype.map.call(document.querySelectorAll('.rl-rol'), function (el) {
                 return { el: el, texto: normal(el.dataset.buscar) };
             });
             var buscador = document.getElementById('rl-buscar');
@@ -448,14 +436,14 @@
             // Primero se busca en todos los roles y luego se pagina lo encontrado.
             function pintar() {
                 var busqueda = normal(buscador.value);
-                var encontradas = tarjetas.filter(function (t) { return t.texto.indexOf(busqueda) !== -1; });
+                var encontradas = filas.filter(function (t) { return t.texto.indexOf(busqueda) !== -1; });
                 var n = encontradas.length;
                 var ultima = Math.max(1, Math.ceil(n / POR_PAGINA));
                 pagina = Math.min(pagina, ultima);
                 var desde = (pagina - 1) * POR_PAGINA;
                 var hasta = Math.min(desde + POR_PAGINA, n);
 
-                tarjetas.forEach(function (t) { t.el.hidden = true; });
+                filas.forEach(function (t) { t.el.hidden = true; });
                 encontradas.slice(desde, hasta).forEach(function (t) { t.el.hidden = false; });
 
                 var total = n + (n === 1 ? ' rol' : ' roles') + (busqueda ? (n === 1 ? ' encontrado' : ' encontrados') : '');
@@ -463,6 +451,7 @@
                     ? 'Mostrando ' + (desde + 1) + ' a ' + hasta + ' de ' + total
                     : total;
                 document.getElementById('rl-vacio').hidden = n > 0;
+                document.getElementById('rl-tabla').hidden = n === 0;
 
                 paginas.textContent = '';
                 paginas.hidden = ultima === 1;
@@ -479,13 +468,6 @@
             // Al volver con "atrás" el navegador puede restaurar lo escrito.
             window.addEventListener('pageshow', pintar);
             pintar();
-
-            document.querySelectorAll('.rl-abrir').forEach(function (boton) {
-                boton.addEventListener('click', function () {
-                    var abierto = boton.closest('.rl-rol').classList.toggle('is-abierto');
-                    boton.setAttribute('aria-expanded', abierto);
-                });
-            });
 
             document.querySelectorAll('.rl-chip--mas').forEach(function (boton) {
                 var extras = boton.parentNode.querySelectorAll('.rl-chip[hidden]');
