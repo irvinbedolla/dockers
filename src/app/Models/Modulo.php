@@ -116,13 +116,15 @@ class Modulo extends Model
     }
 
     /**
-     * ¿Su persona tiene ese día (Y-m-d) bloqueado en su calendario?
+     * ¿Su persona tiene bloqueado ese día (Y-m-d) en su calendario?
      * (Administración → Módulos, "Días bloqueados"; App\Models\BloqueoCita.)
-     * Ese día no recibe citas en línea ni de ventanilla, ni reasignaciones.
+     * Sin $hora: sólo cuenta el día entero. Con $hora (y la duración de la
+     * cita en minutos): también un bloqueo de unas horas que se encime.
+     * En lo bloqueado no recibe citas en línea ni de ventanilla, ni reasignaciones.
      */
-    public function bloqueadoEl(string $fecha): bool
+    public function bloqueadoEl(string $fecha, ?string $hora = null, ?int $duracion = null): bool
     {
-        return BloqueoCita::bloqueado($this->user_id ? (int) $this->user_id : null, $fecha);
+        return BloqueoCita::bloqueado($this->user_id ? (int) $this->user_id : null, $fecha, $hora, $duracion);
     }
 
     /** null (acepta), 'vigente' (ya no acepta) o 'programado' (desde una fecha que no llega). */

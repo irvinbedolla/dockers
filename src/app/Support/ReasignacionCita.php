@@ -117,8 +117,8 @@ class ReasignacionCita
                     ! $m->aceptaRetorno()                       => 'sin_retorno',
                     // Pausa total (Administración → Módulos): no recibe citas nuevas, ni movidas a mano.
                     ! $m->recibeVentanilla()                    => 'pausa',
-                    // Día bloqueado en el calendario de su persona (Administración → Módulos).
-                    $m->bloqueadoEl($c->fecha instanceof \DateTimeInterface ? $c->fecha->format('Y-m-d') : substr((string) $c->fecha, 0, 10)) => 'bloqueado',
+                    // Día u horario bloqueado en el calendario de su persona (Administración → Módulos).
+                    $m->bloqueadoEl($dia, $c->hora, AsignadorModulos::duracionCita($sede ?? ($c->delegacion ?? ''), $c)) => 'bloqueado',
                     // "Acepta reasignaciones" apagado desde una fecha (Administración → Módulos).
                     ! $m->aceptaReasignacion($c->fecha instanceof \DateTimeInterface ? $c->fecha->format('Y-m-d') : substr((string) $c->fecha, 0, 10)) => 'sin_reasignar',
                     $m->enComida($c->hora)                      => 'comida',
@@ -185,8 +185,12 @@ class ReasignacionCita
     /**
      * Mueve la cita. Regresa ['success' => ?string, 'error' => ?string]; los
      * dos pueden venir llenos (se guardó pero no salió el correo).
+     *
+     * $conCorreo = false: no envía el acuse (quien llama lo hace con
+     * avisarPorCorreo() después de confirmar su transacción); el resultado
+     * trae además 'antes' (el módulo de donde salió) para ese aviso.
      */
-    public static function mover(Recepcion $cita, Modulo $destino, ?int $porUsuario): array
+    public static function mover(Recepcion $cita, Modulo $destino, ?int $porUsuario, bool $conCorreo = true): array
     {
         $destino->loadMissing('persona');
 
@@ -207,7 +211,10 @@ class ReasignacionCita
                                                               => "{$destino->nombre} es de apoyo: sólo recibe ".implode(' y ', array_intersect(AsignadorModulos::TRAMITES_APOYO, array_merge($destino->tramites ?? [], $destino->respaldo ?? [])))." y esta cita es de {$cita->tipo}.",
             ! $destino->aceptaRetorno()                       => "{$destino->nombre} no acepta citas reasignadas (tiene apagado «Retornar»). Cámbialo editando el módulo en Administración → Módulos.",
             ! $destino->recibeVentanilla()                    => "{$destino->nombre} tiene en pausa todas sus citas (también ventanilla): no recibe citas nuevas. Reactívalo en Administración → Módulos.",
-            $destino->bloqueadoEl($fecha)                     => "{$destino->nombre}: su persona tiene bloqueado el ".\Illuminate\Support\Carbon::parse($fecha)->format('d/m/Y').' en su calendario. Cámbialo en Administración → Módulos.',
+            $destino->bloqueadoEl($fecha, $hora, AsignadorModulos::duracionCita($cita->delegacion, (object) [
+                'hora' => $hora, 'hora_fin' => $cita->getRawOriginal('hora_fin'), 'tipo' => $cita->tipo, 'exepcion' => $cita->exepcion,
+            ]))                                               => "{$destino->nombre}: su persona tiene bloqueado el ".\Illuminate\Support\Carbon::parse($fecha)->format('d/m/Y')
+                                                                 .($destino->bloqueadoEl($fecha) ? '' : ' a las '.substr($hora, 0, 5)).' en su calendario. Cámbialo en Administración → Módulos.',
             ! $destino->aceptaReasignacion($fecha)            => "{$destino->nombre} no acepta reasignaciones de citas a partir del ".$destino->no_reasignar_desde?->format('d/m/Y').'. Cámbialo en Administración → Módulos.',
             // Un caso de excepción (también en un módulo de apoyo) usa la duración de su horario.
             $destino->enComida($hora, $destino->esDeExcepcion() || $cita->exepcion === 'Si' ? (int) HorarioCitas::config($cita->delegacion, null, true)->duracion : null)
@@ -255,24 +262,43 @@ class ReasignacionCita
             .' pasó de '.($antes ?: 'sin módulo')." a {$destino->nombre} ({$destino->persona->name})."
             .($reclasificada ? ' Ya no es caso de excepción: queda como cita normal de '.$cita->tipo.'.' : '');
 
-        // En línea: se le reenvía el acuse con el módulo nuevo. A un caso de excepción
-        // no (tampoco al que se volvió normal aquí): sólo cambia quién lo atiende por
-        // dentro, no su día ni su hora.
-        if (! $eraExcepcion && $cita->origen === 'linea' && filter_var($cita->correo, FILTER_VALIDATE_EMAIL)) {
-            try {
-                $pdf = app(HomeController::class)->verDocumentoCita($cita->id);
-                Mail::to($cita->correo)->send(new CitaReasignadaMail($pdf, $cita->fresh(), $antes));
-                $aviso .= " Se le envió el acuse actualizado a {$cita->correo}.";
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo enviar el acuse de reasignación', ['cita' => $cita->id, 'error' => $e->getMessage()]);
-
-                return [
-                    'success' => $aviso,
-                    'error'   => 'El cambio se guardó, pero no se pudo enviar el correo. Avísale por teléfono.',
-                ];
-            }
+        if (! $conCorreo) {
+            return ['success' => $aviso, 'error' => null, 'antes' => $antes, 'era_excepcion' => $eraExcepcion];
         }
 
-        return ['success' => $aviso, 'error' => null];
+        $correo = self::avisarPorCorreo($cita, $antes, $eraExcepcion);
+        if ($correo === false) {
+            return [
+                'success' => $aviso,
+                'error'   => 'El cambio se guardó, pero no se pudo enviar el correo. Avísale por teléfono.',
+            ];
+        }
+
+        return ['success' => $aviso.($correo ? " Se le envió el acuse actualizado a {$cita->correo}." : ''), 'error' => null];
+    }
+
+    /**
+     * En línea: se le reenvía el acuse con el módulo nuevo. A un caso de excepción
+     * no (tampoco al que se volvió normal al moverlo): sólo cambia quién lo atiende
+     * por dentro, no su día ni su hora.
+     *
+     * @return bool|null true si se envió, false si falló, null si no tocaba enviarlo
+     */
+    public static function avisarPorCorreo(Recepcion $cita, ?string $antes, bool $eraExcepcion): ?bool
+    {
+        if ($eraExcepcion || $cita->origen !== 'linea' || ! filter_var($cita->correo, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        try {
+            $pdf = app(HomeController::class)->verDocumentoCita($cita->id);
+            Mail::to($cita->correo)->send(new CitaReasignadaMail($pdf, $cita->fresh(), $antes));
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo enviar el acuse de reasignación', ['cita' => $cita->id, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 }

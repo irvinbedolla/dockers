@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\Process;
  * - Los que pasan del límite se reescriben bajando la resolución de las
  *   imágenes (lo que pesa en un escaneo) por niveles: primero 150 dpi y, si
  *   todavía no cabe, 120 y 100. Debajo de eso una identificación ya no se lee.
- * - Los archivos de un mismo envío se comprimen en paralelo.
+ * - Si se le dan varios archivos, los comprime en paralelo.
+ *
+ * Lo usa App\Jobs\ComprimirPdfPoder, en segundo plano, con los PDF de Poderes
+ * de más de LIMITE_BYTES (puede tardar minutos con un escaneo grande).
  *
  * Ghostscript se instala en la imagen de Docker (ver Dockerfile). Si no está
  * (por ejemplo en una máquina de desarrollo sin él), los PDF que no caben se
