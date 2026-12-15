@@ -101,6 +101,7 @@
                 <a class="btn btn-outline-secondary btn-sm" href="{{ $descargar('pdf') }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
                 <a class="btn btn-outline-secondary btn-sm" href="{{ $descargar('xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
                 <a class="btn btn-outline-secondary btn-sm" href="{{ $descargar('png') }}" target="_blank" rel="noopener"><i class="bi bi-image"></i> Imagen</a>
+                <a class="btn btn-sm" style="background:#CEA845;color:#2E3C3D;font-weight:700" href="{{ route('estadisticas.turnos.presentacion', array_filter(['desde' => $f['desde'], 'hasta' => $f['hasta'], 'sede' => $f['sede'], 'tipo' => $f['tipo'], 'origen' => $f['origen']])) }}" title="Presentación de PowerPoint del periodo elegido"><i class="bi bi-easel2"></i> Presentación</a>
             </div>
         </div>
 
@@ -290,6 +291,9 @@
                     </div>
                 @endif
             </div>
+
+            {{-- A fondo: promedios, de dónde vienen, quiénes son, quién atendió, proyección (EstadisticasTurnosDetalle) --}}
+            @include('estadisticas.turnos._detalle')
 
             {{-- ¿Quién agenda las citas en línea? --}}
             @include('estadisticas.turnos._agendadores')

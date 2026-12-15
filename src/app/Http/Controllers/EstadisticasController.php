@@ -220,7 +220,21 @@ class EstadisticasController extends Controller
         $f = EstadisticasTurnos::filtros($request);
 
         return view('estadisticas.turnos.index', EstadisticasTurnos::armar($f, $request->user()->name)
-            + ['ag' => \App\Support\AgendadoresCitas::armar($f)]);
+            + ['ag' => \App\Support\AgendadoresCitas::armar($f), 'det' => \App\Support\EstadisticasTurnosDetalle::armar($f)]);
+    }
+
+    /**
+     * Presentación de PowerPoint del informe de citas (App\Support\InformeCitas):
+     * sin fechas, desde que empezaron las citas en línea hasta hoy.
+     */
+    public function turnosPresentacion(Request $request)
+    {
+        @set_time_limit(120);
+        [$ruta, $archivo] = \App\Support\InformeCitas::generar(\App\Support\InformeCitas::filtros($request), $request->user()->name);
+
+        return response()->download($ruta, $archivo, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ])->deleteFileAfterSend();
     }
 
     /** Lo mismo de /estadisticas/turnos en PDF, Excel o imagen (PNG). */
