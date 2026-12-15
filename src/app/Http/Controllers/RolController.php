@@ -14,7 +14,8 @@ class RolController extends Controller
 {
     public function index()
     {
-        $roles = Role::all();
+        // Cada tarjeta muestra cuántos usuarios tiene el rol y a qué módulos entra.
+        $roles = Role::with('permissions')->withCount('users')->orderBy('name')->get();
         return view('roles.index', compact('roles'));
     }
 
