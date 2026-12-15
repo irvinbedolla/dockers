@@ -275,9 +275,13 @@ class EstadisticasTurnos
 
     // ------------------------------------------------------------------
 
-    private static function consulta(array $f)
+    /** Citas del filtro (sin canceladas ni de prueba); $extra: más columnas de recepcion. */
+    public static function consulta(array $f, array $extra = [])
     {
         $columnas = ['r.id', 'r.fecha', 'r.hora', 'r.delegacion', 'r.tipo', 'r.estatus', 'r.exepcion', 'r.origen', 'r.consecutivo', 'r.codigo'];
+        foreach ($extra as $col) {
+            $columnas[] = 'r.'.$col;
+        }
         foreach ([
             'llamado_at'          => FlujoCita::migrado(),
             'atencion_inicio_at'  => FlujoCita::migrado(),
@@ -303,7 +307,7 @@ class EstadisticasTurnos
     }
 
     /** En qué casilla cae una cita. */
-    private static function clasificar(object $r, string $hoy, int $umbral): array
+    public static function clasificar(object $r, string $hoy, int $umbral): array
     {
         $estatus = strtolower((string) $r->estatus);
         $fecha   = Carbon::parse($r->fecha)->toDateString();
@@ -381,7 +385,7 @@ class EstadisticasTurnos
     }
 
     /** Nombre oficial de la sede (sin importar acentos); "Sin sede" si no trae. */
-    private static function sede(string $delegacion): string
+    public static function sede(string $delegacion): string
     {
         static $mapa = null;
         $mapa ??= collect(Recepcion::TODAS_LAS_SEDES)->mapWithKeys(fn ($s) => [Str::lower(Str::ascii($s)) => $s])->all();
