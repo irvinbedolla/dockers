@@ -76,7 +76,7 @@ class GuardarCitadosTest extends TestCase
     {
         $id = DB::table('seer_general')->insertGetId([
             'tipo_generacion' => 32, 'año' => date('Y'), 'tipo' => 'Presencial', 'delegacion' => 'Morelia',
-            'actividad' => 'Comercio', 'id_rama' => 1, 'estatus' => 'Pendiente',
+            'actividad' => 'Comercio', 'id_rama' => 1, 'estatus' => 'Pendiente', 'tipo_solicitud' => 1,
         ]);
 
         DB::table('seer_solicitante')->insert(array_merge($this->solicitanteBase(), ['id_solicitud' => $id]));
@@ -582,5 +582,93 @@ class GuardarCitadosTest extends TestCase
         $this->assertFalse(DB::table('audiencias')->where('id_solicitud', $sol)->exists());
         $this->assertSame('Pendiente', DB::table('seer_general')->where('id', $sol)->value('estatus'));
         $this->assertSinHuerfanos([$sol]);
+    }
+
+    // ------------------------------------------------------------------
+    // Citados agregados durante la edición, con el id que pinta la pantalla
+    // ------------------------------------------------------------------
+
+    /** Agrega un citado (y el de "quien resulte responsable") como lo hace la ventana de la pantalla. */
+    private function agregarEnEdicion(int $sol, string $nombre): void
+    {
+        $this->post(route('agregar_citado_edicion'), [
+            'id' => $sol, 'tipo' => 'Fisica', 'nombre' => $nombre, 'primer_apellido' => 'PEREZ', 'segundo_apellido' => 'LOPEZ',
+            'colonia' => 'Centro', 'cp' => '58000', 'exterior' => '10', 'calle' => 'Hidalgo', 'vialidad' => 'Calle',
+            'referencia' => 'Esquina', 'municipio_citado' => 16053, 'estado_citado' => 16, 'notificacion' => 'Centro',
+            'responsable' => 'Si',
+        ])->assertSessionHasNoErrors();
+    }
+
+    /** Los valores de un campo oculto, tal como quedan en el HTML de la pantalla. */
+    private function valoresEnPantalla(string $ruta, int $sol, string $campo): array
+    {
+        $html = $this->get(route($ruta, ['id' => $sol]))->assertOk()->getContent();
+        preg_match_all('/name="'.preg_quote($campo, '/').'" value="([^"]*)"/', $html, $m);
+
+        return $m[1];
+    }
+
+    /** @test */
+    public function confirmar_con_citados_agregados_desde_la_pantalla(): void
+    {
+        $this->app->instance(SeerController::class, new class($this->usuario->id) extends SeerController {
+            public function __construct(private int $conciliadorPrueba) {}
+
+            public function ObtenerAudiencia($delegacion, $notificion)
+            {
+                return ['2026-12-21', '09:00:00', null, $this->conciliadorPrueba];
+            }
+        });
+
+        $sol = $this->solicitud();
+        $a = $this->citado($sol, 'JUAN');
+        $this->agregarEnEdicion($sol, 'NUEVO');
+
+        $ids = $this->valoresEnPantalla('solicitud_editar', $sol, 'id_citado[]');
+        $this->assertCount(3, $ids);
+        $this->assertSame((string) $a->id, $ids[0]);
+        $this->assertStringStartsWith('new_', $ids[1]);
+        $this->assertStringStartsWith('new_', $ids[2]);
+
+        $this->post(route('confirmar_solicitud'), $this->formulario($sol, [
+            [$ids[0], 'JUAN'], [$ids[1], 'NUEVO'], [$ids[2], 'QUIEN RESULTE RESPONSABLE'],
+        ]))->assertSessionHasNoErrors()->assertRedirect(route('solicitudes_pendientes'));
+
+        $this->assertCount(3, $this->idsCitados($sol));
+        $this->assertContains($a->id, $this->idsCitados($sol));
+    }
+
+    /** @test */
+    public function correccion_con_citados_agregados_desde_la_pantalla(): void
+    {
+        $sol = $this->solicitud();
+        $a = $this->citado($sol, 'JUAN');
+        $this->agregarEnEdicion($sol, 'NUEVO');
+
+        $ids = $this->valoresEnPantalla('consulta_solicitante', $sol, 'id_citado[]');
+        $this->assertCount(3, $ids);
+
+        $this->post(route('solicitante_edicion'), $this->formulario($sol, [
+            [$ids[0], 'JUAN'], [$ids[1], 'NUEVO'], [$ids[2], 'QUIEN RESULTE RESPONSABLE'],
+        ]))->assertSessionHasNoErrors()->assertRedirect(route('mis_solicitudes'));
+
+        $this->assertCount(3, $this->idsCitados($sol));
+        $this->assertContains($a->id, $this->idsCitados($sol));
+    }
+
+    /** @test */
+    public function se_puede_eliminar_un_citado_recien_agregado(): void
+    {
+        $sol = $this->solicitud();
+        $a = $this->citado($sol, 'JUAN');
+        $this->agregarEnEdicion($sol, 'NUEVO');
+
+        $borrar = $this->valoresEnPantalla('solicitud_editar', $sol, 'borrar');
+        $this->assertCount(3, $borrar);
+
+        $this->delete(route('borrar_citado_edicion'), ['id' => $sol, 'borrar' => $borrar[1]])->assertSessionHasNoErrors();
+
+        $this->assertCount(1, session(CitadosBorrados::SESION_NUEVOS));
+        $this->assertSame([$a->id], $this->idsCitados($sol));
     }
 }

@@ -10636,9 +10636,7 @@ class SeerController extends Controller
         });
         
         foreach ($citadosNew as $cData) {
-            $cModel = new SeerCitados($cData);
-            $cModel->id = $cData['id'];
-            $citados->push($cModel);
+            $citados->push(\App\Support\CitadosBorrados::nuevoDeSesion($cData));
         }
 
         $estados        = Estados::orderBy('nombre', 'asc')->get();
@@ -11447,9 +11445,7 @@ class SeerController extends Controller
         });
         
         foreach ($citadosNew as $cData) {
-            $cModel = new SeerCitados($cData);
-            $cModel->id = $cData['id'];
-            $citados->push($cModel);
+            $citados->push(\App\Support\CitadosBorrados::nuevoDeSesion($cData));
         }
 
         $estados        = Estados::all();

@@ -81,6 +81,21 @@ class CitadosBorrados
     }
 
     /**
+     * Modelo (sin guardar) de un citado agregado en esta edición, para pintarlo
+     * en la pantalla con su id temporal "new_...". El id se declara como texto:
+     * Eloquent lo convierte a entero y "new_..." quedaría en 0, con lo que al
+     * guardar o eliminar el citado parecería de otra solicitud.
+     */
+    public static function nuevoDeSesion(array $datos): SeerCitados
+    {
+        $citado = new SeerCitados($datos);
+        $citado->setKeyType('string');
+        $citado->id = $datos['id'];
+
+        return $citado;
+    }
+
+    /**
      * Citados que le quedarían a la solicitud si se guardara ahora: los de la
      * base, menos los marcados para borrar, más los agregados en esta edición.
      */
