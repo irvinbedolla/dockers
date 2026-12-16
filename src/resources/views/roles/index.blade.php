@@ -8,27 +8,11 @@
 --}}
 
 @php
+    use App\Support\AreasPermiso;
     use Illuminate\Support\Str;
 
-    // Sólo los prefijos que no se leen bien tal cual; los demás van capitalizados.
-    $nombresArea = [
-        'asesoria'   => 'Asesoría',
-        'audiencia'  => 'Audiencias',
-        'bloqueo'    => 'Bloqueo de sede',
-        'cambiar'    => 'Cambio de fechas',
-        'casos'      => 'Casos de excepción',
-        'excepcion'  => 'Casos de excepción',
-        'incidencia' => 'Incidencias',
-        'oficialia'  => 'Oficialía',
-        'por'        => 'Por notificar',
-        'retroceso'  => 'Retrocesos',
-        'sinotifico' => 'SiNotifico',
-    ];
     $areasDe = fn ($role) => $role->permissions
-        ->countBy(function ($permiso) use ($nombresArea) {
-            $prefijo = Str::before($permiso->name, '_');
-            return $nombresArea[$prefijo] ?? Str::ucfirst($prefijo);
-        })
+        ->countBy(fn ($permiso) => AreasPermiso::area($permiso->name))
         ->sortDesc();
     // Un icono distinto por rol, para ubicarlo de un vistazo. La clave es el nombre
     // en slug; un rol que no esté aquí (nuevo o renombrado) lleva el escudo.
@@ -137,8 +121,8 @@
             width: 40px;
             height: 40px;
             border-radius: 10px;
-            background: #354647;
-            color: var(--tn-dorado);
+            background: #EDF1F1;
+            color: #456061;
             font-size: 18px;
         }
         .rl-titulo { flex: 1 1 auto; min-width: 0; }
