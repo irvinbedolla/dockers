@@ -111,10 +111,10 @@
                                     @foreach (PermisosConciliador::DIAS as $dia => $corto)
                                         <td class="cn-dia">
                                             @forelse ($fila->semana[$dia] as $b)
-                                                <span class="cn-bloque {{ $b['modalidad'] === SC::VIRTUAL ? 'cn-bloque--virtual' : '' }}"
+                                                <span class="cn-bloque {{ $b['modalidad'] === SC::VIRTUAL ? 'cn-bloque--virtual' : '' }} {{ isset($b['horas']) ? 'cn-bloque--horas' : '' }}"
                                                       style="--c: {{ SC::COLORES[$b['sede']] ?? '#496163' }};"
-                                                      title="{{ $b['sede'] }} · {{ SC::MODALIDADES[$b['modalidad']] }} · {{ $b['inicio'] }}–{{ $b['fin'] }}{{ ! empty($b['vigencia']) ? ' · '.$b['vigencia'] : '' }}{{ ! empty($b['exclusiva']) ? ' · exclusiva' : '' }}">
-                                                    {{ $b['sede'] }} <small>{{ $b['inicio'] }}–{{ $b['fin'] }}</small>
+                                                      title="{{ $b['sede'] }} · {{ SC::MODALIDADES[$b['modalidad']] }} · {{ isset($b['horas']) ? implode(', ', $b['horas']) : $b['inicio'].'–'.$b['fin'] }}{{ ! empty($b['vigencia']) ? ' · '.$b['vigencia'] : '' }}{{ ! empty($b['exclusiva']) ? ' · exclusiva' : '' }}">
+                                                    {{ $b['sede'] }} <small>{{ isset($b['horas']) ? implode(', ', $b['horas']) : $b['inicio'].'–'.$b['fin'] }}</small>
                                                     @if (! empty($b['vigencia']) || ! empty($b['exclusiva']))<small class="cn-bloque__vig">@if (! empty($b['exclusiva']))<i class="bi bi-lock-fill"></i> Exclusiva @endif @if (! empty($b['vigencia']))<i class="bi bi-calendar-range"></i> {{ $b['vigencia'] }}@endif</small>@endif
                                                 </span>
                                             @empty

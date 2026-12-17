@@ -15,12 +15,14 @@ use Illuminate\Database\Eloquent\Model;
  * (coberturas). Vacíos = siempre.
  * exclusiva: mientras esté vigente, sólo quien tenga esa sede exclusiva
  * recibe audiencias nuevas de ahí (los demás que la atienden dejan de recibirlas).
+ * horarios: horas marcadas por día (['lunes' => ['08:30', …], …]). null = todas
+ * las de su horario (lunes_inicio–lunes_final, etc.).
  */
 class SedeConciliador extends Model
 {
     protected $table = 'permisos_conciliador';
 
-    protected $fillable = ['id_conciliador', 'sede', 'tipo', 'sala', 'vigente_desde', 'vigente_hasta', 'exclusiva', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes',
+    protected $fillable = ['id_conciliador', 'sede', 'tipo', 'sala', 'vigente_desde', 'vigente_hasta', 'exclusiva', 'horarios', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes',
         'lunes_inicio', 'lunes_final', 'martes_inicio', 'martes_final', 'miercoles_inicio', 'miercoles_final',
         'jueves_inicio', 'jueves_final', 'viernes_inicio', 'viernes_final'];
 
@@ -39,7 +41,7 @@ class SedeConciliador extends Model
         return $this->tipo === 'Precencial';
     }
 
-    protected $casts = ['exclusiva' => 'boolean'];
+    protected $casts = ['exclusiva' => 'boolean', 'horarios' => 'array'];
 
     /** ¿Atiende esta sede ese día (Y-m-d) según su vigencia? */
     public function vigenteEn(string $fecha): bool
@@ -49,6 +51,13 @@ class SedeConciliador extends Model
         $hasta = $this->vigente_hasta ? substr((string) $this->vigente_hasta, 0, 10) : null;
 
         return (! $desde || $desde <= $fecha) && (! $hasta || $hasta >= $fecha);
+    }
+
+    /** ¿Tiene marcada esa hora ese día? Sin horarios marcados, siempre sí (manda su "Desde / Hasta"). */
+    public function horaMarcada(string $dia, string $hora): bool
+    {
+        return $this->horarios === null
+            || in_array(substr(\App\Support\AgendaAudiencias::hora($hora), 0, 5), $this->horarios[$dia] ?? [], true);
     }
 
     /** Días que atiende en esta sede: ['lunes', 'miercoles', …]. */

@@ -528,7 +528,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.17/index.global.min.css">
     <!-- FullCalendar JS -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.17/index.global.min.js"></script>
-    <script src="{{ asset('assets/js/audiencias/calendario_empalme.js') }}"></script>
+    <script src="{{ asset('assets/js/audiencias/calendario_empalme.js') }}?v=2"></script>
+    <script src="{{ asset('assets/js/audiencias/aviso_horario.js') }}"></script>
     <script>
        let filaActualParaAgendar = null; 
        let pagosExistentes = {{ $pagos->count() }};
@@ -1721,6 +1722,8 @@
                             $('cfSeleccion').innerHTML = 'Elegiste: <b>' + eleccion.fecha.split('-').reverse().join('/') + ' ' + eleccion.hora + ' hrs.</b>';
 
                             var avisos = [];
+                            var fuera = AvisoHorario.mensaje(info.event);
+                            if (fuera) { avisos.push('<b>Fuera de su horario.</b> ' + fuera + ' Puedes agendarla de todos modos si la persona sólo puede venir a esa hora.'); }
                             if (estado === 'ocupado' || conAudiencia) {
                                 var enSlot = (info.event.extendedProps && info.event.extendedProps.audiencias_en_slot) || 1;
                                 avisos.push('Este horario ya tiene ' + (enSlot > 1 ? '<b>' + enSlot + ' audiencias</b> programadas' : '<b>una audiencia</b> programada') + '. Si continúas, la <b>audiencia se empalmará</b>.');

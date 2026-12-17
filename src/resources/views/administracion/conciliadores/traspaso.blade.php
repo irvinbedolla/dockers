@@ -155,7 +155,7 @@
                         <b>{{ $destino->name }} en {{ $f['sede'] }}:</b>
                         @if ($agenda)
                             <span class="cn-bloque {{ $agenda['modalidad'] === SC::VIRTUAL ? 'cn-bloque--virtual' : '' }} d-inline-block" style="--c: {{ SC::COLORES[$f['sede']] ?? '#496163' }};">
-                                {{ SC::MODALIDADES[$agenda['modalidad']] ?? $agenda['modalidad'] }} · {{ SC::diasTexto($agenda['dias']) }} {{ $agenda['inicio'] }}–{{ $agenda['fin'] }}
+                                {{ SC::MODALIDADES[$agenda['modalidad']] ?? $agenda['modalidad'] }} · {{ isset($agenda['horarios']) ? SC::horariosTexto($agenda['horarios']) : SC::diasTexto($agenda['dias']).' '.$agenda['inicio'].'–'.$agenda['fin'] }}
                             </span>
                             @if ($agenda['vigencia'])<span class="cn-sub"><i class="bi bi-calendar-range"></i> {{ $agenda['vigencia'] }}</span>@endif
                             @if (! empty($agenda['exclusiva']))<span class="cn-sub" style="color: #8C1D40; font-weight: 700;"><i class="bi bi-lock-fill"></i> Exclusiva: las nuevas de {{ $f['sede'] }} sólo le caen a él/ella</span>@endif

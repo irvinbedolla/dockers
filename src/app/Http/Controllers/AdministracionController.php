@@ -388,6 +388,10 @@ class AdministracionController extends Controller{
                 if ($choque) {
                     return back()->withInput()->withErrors(AgendaAudiencias::mensajeChoque($choque));
                 }
+                // Horarios marcados del conciliador: misma regla que el empalme.
+                if (! $libre && ($fuera = AgendaAudiencias::fueraDeHorario((int) $audienciaOld->id_conciliador, $audienciaOld->delegacion, $data["fecha"], $data["hora"]))) {
+                    return back()->withInput()->withErrors($fuera.' Elige otro horario.');
+                }
 
                 BitacoraAdministracionRecorder::actualizar('cambio_fecha_audiencia', $audienciaOld, [
                             'fecha' => $data["fecha"],
@@ -830,7 +834,14 @@ class AdministracionController extends Controller{
                     ];
 
                     $titulo = $titulos[$estado];
-                    
+
+                    // Fuera de los horarios marcados del conciliador (Administración → Conciliadores).
+                    $fueraHorario = in_array($estado, ['disponible', 'ocupado'], true)
+                        ? AgendaAudiencias::fueraDeHorario($id_conciliador, $sede, $fechaDia, $slot->format('H:i'))
+                        : null;
+                    if ($fueraHorario) {
+                        $titulo .= ' · Fuera de su horario';
+                    }
 
                     $todosLosEventos[] = [
                         'title' => $titulo,
@@ -840,6 +851,7 @@ class AdministracionController extends Controller{
                         'extendedProps' => [
                             'estado' => $estado,
                             'audiencias_en_slot' => $audienciasEnSlot,
+                            'fuera_horario' => $fueraHorario,
                         ]
                     ];
                 }

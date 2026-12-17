@@ -74,6 +74,21 @@
     .cn-modos .btn-check:checked + .btn, .cn-dias .btn-check:checked + .btn { background: var(--tn-verde); border-color: var(--tn-verde); color: #fff; }
     .cn-dias { display: flex; gap: 4px; flex-wrap: wrap; }
     .cn-pendientes { font-size: 12px; color: var(--tn-suave); margin-top: 8px; }
+    /* Horarios marcados por día */
+    .cn-bloque--horas { white-space: normal; max-width: 150px; }
+    .cn-bloque--horas small { display: block; }
+    .cn-horarios { grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed var(--tn-borde); }
+    .cn-horarios .form-check-label { display: inline; font-size: 13px; color: var(--tn-tinta); }
+    .cn-rejilla { margin-top: 8px; border-collapse: collapse; font-size: 12.5px; }
+    .cn-rejilla th, .cn-rejilla td { padding: 4px 8px; text-align: center; border: 1px solid var(--tn-borde); }
+    .cn-rejilla tbody th { text-align: left; white-space: nowrap; }
+    .cn-rejilla button { border: 0; background: none; padding: 2px 4px; font-weight: 700; color: var(--tn-verde); }
+    .cn-rejilla button:hover { text-decoration: underline; }
+    .cn-rejilla td .form-check-input { float: none; margin: 0; width: 18px; height: 18px; cursor: pointer; }
+    .cn-rejilla td.cn-rejilla__no { background: #F0F2F2; }
+    .cn-rejilla__reagenda th, .cn-rejilla__reagenda td { background: #FFF8E6; }
+    .cn-rejilla__marca { font-size: 10.5px; font-weight: 700; color: #6E5410; background: #F5E3AE; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+    .cn-horarios__resumen { font-size: 12.5px; font-weight: 600; color: var(--tn-tinta); margin-top: 4px; }
     .cn-vigencia { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 8px; border-top: 1px dashed var(--tn-borde); }
     .cn-vigencia label { margin: 0; }
     .cn-vigencia input[type=date] { width: 150px; }

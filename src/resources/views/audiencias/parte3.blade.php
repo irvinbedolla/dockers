@@ -1472,7 +1472,8 @@
         </!script-->
         
 
-    <script src="{{ asset('assets/js/audiencias/calendario_empalme.js') }}"></script>
+    <script src="{{ asset('assets/js/audiencias/calendario_empalme.js') }}?v=2"></script>
+    <script src="{{ asset('assets/js/audiencias/aviso_horario.js') }}"></script>
     <script>
         let calendarReagendar;
         $('#ModalReagendar').on('shown.bs.modal', function () {
@@ -1638,6 +1639,8 @@
                             const duracionSlotMin = slotFin ? (slotFin.getTime() - slot.getTime()) / 60000 : null;
                             const esHorarioCorto = duracionSlotMin !== null && duracionSlotMin <= 45;
 
+                            // Fuera de sus horarios marcados: se avisa primero.
+                            AvisoHorario.antes(info, function () {
                             if (esHorarioCorto && window.Swal && typeof Swal.fire === 'function') {
                                 Swal.fire({
                                     icon: 'warning',
@@ -1647,6 +1650,7 @@
                                         '<br><br>¿Desea <b>continuar</b>?',
                                 });
                             }
+                            });
                         } else {
                             Swal.fire({
                                 icon: 'warning',

@@ -6,6 +6,8 @@
  *   Con empalme               ya tiene audiencia(s) y todavía cabe otra: se empalma.
  *   Ocupado                   ya no cabe (cupo lleno o el horario no admite empalme).
  *   No disponible / Inhábil   como siempre.
+ *   Rayado                    fuera de los horarios marcados del conciliador: se puede
+ *                             elegir con aviso (aviso_horario.js).
  *
  * Se usa en audiencias/parte3 (al concluir) y en audiencias/edita_audienciaConcluida
  * (editar finalización):
@@ -78,6 +80,7 @@
             html: '<div class="ce-evento">'
                 + '<div class="ce-fila"><span>' + esc(arg.timeText) + '</span><i class="bi ' + icono + '"></i><span>' + esc(c.titulo) + '</span></div>'
                 + (c.sub ? '<div class="ce-sub">' + esc(c.sub) + '</div>' : '')
+                + ((arg.event.extendedProps || {}).fuera_horario ? '<div class="ce-sub">Fuera de su horario</div>' : '')
                 + '</div>'
         };
     }
@@ -92,6 +95,10 @@
         }
         info.el.classList.add('ce-' + c.tipo);
         info.el.setAttribute('title', c.ayuda);
+        if (p.fuera_horario && global.AvisoHorario) {
+            global.AvisoHorario.montar(info);
+            info.el.setAttribute('title', c.ayuda + ' ' + p.fuera_horario);
+        }
     }
 
     function leyenda(el) {
@@ -103,7 +110,8 @@
             ['#F2B705', 'Con empalme (ya hay audiencia; se empalma)'],
             ['#DA0909', 'Ocupado (ya no cabe)'],
             ['#F59727', 'No disponible'],
-            ['#3B78DB', 'Inhábil']
+            ['#3B78DB', 'Inhábil'],
+            ['repeating-linear-gradient(45deg,#4B7F52 0 4px,#00CE1C 4px 8px)', 'Rayado: fuera de su horario (se puede, con aviso)']
         ].map(function (x) { return '<span><i class="ce-cuadro" style="background:' + x[0] + '"></i>' + x[1] + '</span>'; }).join('');
     }
 

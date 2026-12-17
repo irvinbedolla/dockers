@@ -101,7 +101,7 @@ class TraspasoAudiencias
             if (! $agenda) {
                 $motivos['sin_sede'] = self::MOTIVOS['sin_sede'];
             } elseif (! self::enHorario($agenda, $fecha, $hora)) {
-                $motivos['horario'] = self::MOTIVOS['horario'].' ('.SedesConciliador::diasTexto($agenda['dias']).' '.$agenda['inicio'].'–'.$agenda['fin'].')';
+                $motivos['horario'] = self::MOTIVOS['horario'].' ('.(isset($agenda['horarios']) ? SedesConciliador::horariosTexto($agenda['horarios']) : SedesConciliador::diasTexto($agenda['dias']).' '.$agenda['inicio'].'–'.$agenda['fin']).')';
             }
             if (self::bloqueado($bloqueos, $fecha, $hora)) {
                 $motivos['bloqueo'] = self::MOTIVOS['bloqueo'];
@@ -348,6 +348,7 @@ class TraspasoAudiencias
                 'inicio'    => substr((string) $fila->{$primero.'_inicio'}, 0, 5),
                 'fin'       => substr((string) $fila->{$primero.'_final'}, 0, 5),
                 'horas'     => $horas,
+                'horarios'  => $fila->horarios,
                 'modalidad' => $fila->tipo,
                 'exclusiva' => (bool) ($fila->exclusiva ?? false),
                 'vigencia'  => SedesConciliador::vigenciaTexto(
@@ -379,7 +380,8 @@ class TraspasoAudiencias
         [$inicio, $fin] = $agenda['horas'][$dia];
         $h = substr($hora, 0, 5);
 
-        return $inicio <= $h && $h <= $fin;
+        return $inicio <= $h && $h <= $fin
+            && (! isset($agenda['horarios']) || in_array($h, $agenda['horarios'][$dia] ?? [], true));
     }
 
     /** Audiencias que ocupan a esos conciliadores en el rango: ["id|Y-m-d|H:i:s" => [{id, nue, sede}, …]]. */

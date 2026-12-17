@@ -63,6 +63,24 @@ class SedesConciliador
         'Sahuayo'         => '#6D5BA8',
     ];
 
+    /**
+     * Horarios de audiencia que se pueden marcar => ¿sólo para reagendar?
+     * Los de reagenda no los usa el reparto automático. Si cambian las horas en
+     * SeerController (obtenerHorariosPorSedeYFecha y los calendarios de
+     * reagenda), hay que cambiarlas también aquí.
+     */
+    public const HORARIOS = [
+        '08:30' => false,
+        '09:45' => false,
+        '11:00' => false,
+        '12:15' => true,
+        '13:00' => false,
+        '14:15' => false,
+        '15:30' => true,
+    ];
+
+    private static ?bool $conHorarios = null;
+
     private static ?bool $migrado = null;
 
     /** @var array<int, Collection>|null id del conciliador => sus renglones por sede */
@@ -77,6 +95,12 @@ class SedesConciliador
     private static ?bool $conVigencia = null;
 
     private static ?bool $conExclusiva = null;
+
+    /** Ya corrió la migración de horarios marcados. */
+    public static function conHorarios(): bool
+    {
+        return self::$conHorarios ??= self::migrado() && Schema::hasColumn('permisos_conciliador', 'horarios');
+    }
 
     /** Ya corrió la migración de sede exclusiva. */
     public static function conExclusiva(): bool
@@ -144,6 +168,7 @@ class SedesConciliador
         self::$migrado = null;
         self::$conVigencia = null;
         self::$conExclusiva = null;
+        self::$conHorarios = null;
         self::$porSede = null;
         self::$general = null;
         self::$delegaciones = [];
@@ -223,6 +248,7 @@ class SedesConciliador
                 'desde'     => $f->vigente_desde ? substr((string) $f->vigente_desde, 0, 10) : null,
                 'hasta'     => $f->vigente_hasta ? substr((string) $f->vigente_hasta, 0, 10) : null,
                 'exclusiva' => (bool) ($f->exclusiva ?? false),
+                'horarios'  => $f->horarios,
                 'por_sede'  => true,
             ])->all();
         } else {
@@ -252,6 +278,7 @@ class SedesConciliador
             'desde'     => null,
             'hasta'     => null,
             'exclusiva' => false,
+            'horarios'  => null,
             'por_sede'  => false,
         ];
         $subsede = self::SUBSEDE[$delegacion] ?? null;
@@ -328,6 +355,19 @@ class SedesConciliador
         return count($cortos) > 1 ? implode(', ', array_slice($cortos, 0, -1)).' y '.end($cortos) : ($cortos[0] ?? 'Sin días');
     }
 
+    /** Horarios marcados como texto: "Lun y Jue: 08:30, 09:45 · Mar: 11:00". */
+    public static function horariosTexto(array $horarios): string
+    {
+        $grupos = [];
+        foreach (array_keys(PermisosConciliador::DIAS) as $dia) {
+            if (! empty($horarios[$dia])) {
+                $grupos[implode(', ', $horarios[$dia])][] = $dia;
+            }
+        }
+
+        return collect($grupos)->map(fn ($dias, $horas) => self::diasTexto($dias).': '.$horas)->implode(' · ');
+    }
+
     /**
      * Las sedes que ya ve por su rol ($base) más las de su agenda por sede.
      * A quien no tiene agenda por sede no le cambia nada.
@@ -387,7 +427,7 @@ class SedesConciliador
     }
 
     /**
-     * La semana en forma de tabla: ['lunes' => [['sede', 'modalidad', 'inicio', 'fin'], …], …].
+     * La semana en forma de tabla: ['lunes' => [['sede', 'modalidad', 'inicio', 'fin', 'horas' (marcadas o null)], …], …].
      */
     public static function semana(User|int $conciliador): array
     {
@@ -395,7 +435,8 @@ class SedesConciliador
         foreach (self::sedes($conciliador) as $s) {
             foreach ($s['dias'] as $dia) {
                 $semana[$dia][] = ['sede' => $s['sede'], 'modalidad' => $s['modalidad'], 'inicio' => $s['inicio'], 'fin' => $s['fin'],
-                    'vigencia' => self::vigenciaTexto($s['desde'] ?? null, $s['hasta'] ?? null), 'exclusiva' => ! empty($s['exclusiva'])];
+                    'vigencia' => self::vigenciaTexto($s['desde'] ?? null, $s['hasta'] ?? null), 'exclusiva' => ! empty($s['exclusiva']),
+                    'horas' => isset($s['horarios']) ? ($s['horarios'][$dia] ?? []) : null];
             }
         }
         foreach ($semana as &$bloques) {
@@ -437,6 +478,11 @@ class SedesConciliador
             if (! $f['dias']) {
                 $errores[] = "{$f['sede']}: elige al menos un día.";
             }
+            foreach (isset($f['horarios']) ? $f['dias'] : [] as $dia) {
+                if (empty($f['horarios'][$dia])) {
+                    $errores[] = "{$f['sede']}: marca al menos un horario el ".PermisosConciliador::DIAS[$dia].' o quita ese día.';
+                }
+            }
             if ($f['inicio'] >= $f['fin']) {
                 $errores[] = "{$f['sede']}: la hora de salida debe ser después de la de entrada.";
             }
@@ -473,6 +519,8 @@ class SedesConciliador
                     'vigente_hasta'  => ($f['hasta'] ?? null) ?: null,
                 ] : []) + (self::conExclusiva() ? [
                     'exclusiva'      => ! empty($f['exclusiva']),
+                ] : []) + (self::conHorarios() ? [
+                    'horarios'       => $f['horarios'] ?? null,
                 ] : []));
             }
 
@@ -621,7 +669,7 @@ class SedesConciliador
         self::olvidar();
         $texto = [];
         foreach (self::sedes($conciliador) as $s) {
-            $texto[$s['sede']] = self::MODALIDADES[$s['modalidad']].' · '.self::diasTexto($s['dias'])." {$s['inicio']}–{$s['fin']}"
+            $texto[$s['sede']] = self::MODALIDADES[$s['modalidad']].' · '.(isset($s['horarios']) ? self::horariosTexto($s['horarios']) : self::diasTexto($s['dias'])." {$s['inicio']}–{$s['fin']}")
                 .(filled($s['sala']) ? " · {$s['sala']}" : '')
                 .(($v = self::vigenciaTexto($s['desde'] ?? null, $s['hasta'] ?? null)) ? ' · '.mb_strtolower($v) : '')
                 .(! empty($s['exclusiva']) ? ' · exclusiva' : '');

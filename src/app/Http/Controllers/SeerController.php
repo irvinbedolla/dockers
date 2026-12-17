@@ -7284,7 +7284,18 @@ class SeerController extends Controller
                     return back()->withInput()->with('error', $aviso)->withErrors($aviso);
                 }
 
-                return $this->reagendar_audienciaConCandado($request);
+                // Horarios marcados del conciliador: quien puede empalmar sólo recibe el aviso; los demás no pasan.
+                $fuera = $request->filled(['fecha', 'hora'])
+                    ? \App\Support\AgendaAudiencias::fueraDeHorario($conciliador, $previa->delegacion ?? null, $request->input('fecha'), $request->input('hora'))
+                    : null;
+                if ($fuera && ! \App\Support\AgendaAudiencias::puedeEmpalmar(auth()->user(), $conciliador)) {
+                    $fuera .= ' Elige otro horario.';
+                    return back()->withInput()->with('error', $fuera)->withErrors($fuera);
+                }
+
+                $respuesta = $this->reagendar_audienciaConCandado($request);
+
+                return $fuera ? $respuesta->with('aviso_horario', 'La audiencia se reagendó. '.$fuera) : $respuesta;
             });
         } catch (\App\Support\AgendaOcupadaException $e) {
             return back()->withInput()->with('error', $e->getMessage())->withErrors($e->getMessage());
@@ -7412,7 +7423,18 @@ class SeerController extends Controller
                     return back()->withInput()->with('error', $aviso)->withErrors($aviso);
                 }
 
-                return $this->reagendar_audiencia_parte3ConCandado($request);
+                // Horarios marcados del conciliador: quien puede empalmar sólo recibe el aviso; los demás no pasan.
+                $fuera = $request->filled(['fecha', 'hora'])
+                    ? \App\Support\AgendaAudiencias::fueraDeHorario($conciliador, $previa->delegacion ?? null, $request->input('fecha'), $request->input('hora'))
+                    : null;
+                if ($fuera && ! \App\Support\AgendaAudiencias::puedeEmpalmar(auth()->user(), $conciliador)) {
+                    $fuera .= ' Elige otro horario.';
+                    return back()->withInput()->with('error', $fuera)->withErrors($fuera);
+                }
+
+                $respuesta = $this->reagendar_audiencia_parte3ConCandado($request);
+
+                return $fuera ? $respuesta->with('aviso_horario', 'La audiencia se reagendó. '.$fuera) : $respuesta;
             });
         } catch (\App\Support\AgendaOcupadaException $e) {
             return back()->withInput()->with('error', $e->getMessage())->withErrors($e->getMessage());
@@ -8092,7 +8114,9 @@ class SeerController extends Controller
                         }
                         return $permiso->{$dia_campo} === 'Si'
                             && $permiso->{$dia_campo . '_inicio'} <= $h
-                            && $permiso->{$dia_campo . '_final'} >= $h;
+                            && $permiso->{$dia_campo . '_final'} >= $h
+                            // Horarios marcados en su agenda por sede (sin marcar = todos).
+                            && (! $permiso instanceof \App\Models\SedeConciliador || $permiso->horaMarcada($dia_campo, $h));
                     });
                     if (!$disponible) continue;
 
@@ -14465,6 +14489,14 @@ class SeerController extends Controller
                         $titulo = 'Audiencia (1)';
                     }
 
+                    // Fuera de los horarios marcados del conciliador: se puede elegir, pero se avisa.
+                    $fueraHorario = in_array($estado, ['disponible', 'ocupado'], true)
+                        ? \App\Support\AgendaAudiencias::fueraDeHorario($id_conciliador, $sede, $fechaDia, $slot->format('H:i'))
+                        : null;
+                    if ($fueraHorario) {
+                        $titulo .= ' · Fuera de su horario';
+                    }
+
                     $todosLosEventos[] = [
                         'title' => $titulo,
                         'start' => $slotStart,
@@ -14473,6 +14505,7 @@ class SeerController extends Controller
                         'extendedProps' => [
                             'estado' => $estado,
                             'audiencias_en_slot' => $audienciasEnSlot,
+                            'fuera_horario' => $fueraHorario,
                             // Para que el calendario diga si hay empalme (public/assets/js/audiencias/calendario_empalme.js).
                             'permite_empalme' => $config['permite_empalme'],
                         ]
@@ -14748,6 +14781,14 @@ class SeerController extends Controller
                         $titulo = 'Audiencia (1)';
                     }
 
+                    // Fuera de los horarios marcados del conciliador: se puede elegir, pero se avisa.
+                    $fueraHorario = in_array($estado, ['disponible', 'ocupado'], true)
+                        ? \App\Support\AgendaAudiencias::fueraDeHorario($id_conciliador, $sede, $fechaDia, $slot->format('H:i'))
+                        : null;
+                    if ($fueraHorario) {
+                        $titulo .= ' · Fuera de su horario';
+                    }
+
                     $todosLosEventos[] = [
                         'title' => $titulo,
                         'start' => $slotStart,
@@ -14756,6 +14797,7 @@ class SeerController extends Controller
                         'extendedProps' => [
                             'estado' => $estado,
                             'audiencias_en_slot' => $audienciasEnSlot,
+                            'fuera_horario' => $fueraHorario,
                         ]
                     ];
                 }

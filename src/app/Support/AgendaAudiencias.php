@@ -92,6 +92,30 @@ class AgendaAudiencias
         return self::choque($conciliador, $fecha, $hora, $excepto) !== null;
     }
 
+    /**
+     * Aviso si esa hora no está entre los horarios marcados del conciliador en
+     * esa sede (Administración → Conciliadores); null si la atiende o si no
+     * tiene horarios marcados. Al reagendar, quien puedeEmpalmar() sigue
+     * adelante con el aviso (hay personas que sólo pueden venir a cierta hora);
+     * a los demás no se les deja.
+     */
+    public static function fueraDeHorario(int $conciliador, ?string $sede, string $fecha, string $hora): ?string
+    {
+        $sede = SedesConciliador::canonica($sede);
+        $fila = $sede ? SedesConciliador::filaDeSede($conciliador, $sede) : null;
+        $dia  = [1 => 'lunes', 2 => 'martes', 3 => 'miercoles', 4 => 'jueves', 5 => 'viernes'][Carbon::parse($fecha)->dayOfWeekIso] ?? null;
+
+        if (! $fila || ! $dia || $fila->horarios === null || ! $fila->vigenteEn($fecha) || $fila->horaMarcada($dia, $hora)) {
+            return null;
+        }
+
+        $horas = $fila->horarios[$dia] ?? [];
+
+        return 'El '.Carbon::parse($fecha)->format('d/m/Y').' a las '.substr(self::hora($hora), 0, 5)
+            ." está fuera de los horarios del conciliador en {$sede} ("
+            .($horas ? 'ese día atiende: '.implode(', ', $horas) : 'ese día no atiende').').';
+    }
+
     /** Texto para el aviso cuando ya hay alguien en ese horario. */
     public static function mensajeChoque(Audiencias $choque): string
     {

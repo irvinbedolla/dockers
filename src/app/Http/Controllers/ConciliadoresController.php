@@ -101,6 +101,10 @@ class ConciliadoresController extends Controller
             'sedes.*.desde'     => ['nullable', 'date_format:Y-m-d'],
             'sedes.*.hasta'     => ['nullable', 'date_format:Y-m-d'],
             'sedes.*.exclusiva' => ['nullable', 'boolean'],
+            'sedes.*.todos'     => ['nullable', 'boolean'],
+            'sedes.*.horas'     => ['nullable', 'array'],
+            'sedes.*.horas.*'   => ['array'],
+            'sedes.*.horas.*.*' => [Rule::in(array_keys(SedesConciliador::HORARIOS))],
             'motivo'            => ['nullable', 'string', 'max:255'],
         ], [
             'sedes.required'          => 'Agrega al menos una sede.',
@@ -125,6 +129,26 @@ class ConciliadoresController extends Controller
             'hasta'     => $f['hasta'] ?? null,
             'exclusiva' => ! empty($f['exclusiva']),
         ], $datos['sedes']));
+
+        // Horarios marcados (sin "Todos los horarios"): sólo los de sus días. El
+        // "Desde / Hasta" se amplía si hace falta para que los cubra.
+        foreach (array_values($datos['sedes']) as $i => $f) {
+            $filas[$i]['horarios'] = null;
+            if ((bool) ($f['todos'] ?? true)) {
+                continue;
+            }
+            $horarios = [];
+            foreach (array_keys(PermisosConciliador::DIAS) as $dia) {
+                if (in_array($dia, $filas[$i]['dias'], true)) {
+                    $horarios[$dia] = array_values(array_intersect(array_keys(SedesConciliador::HORARIOS), $f['horas'][$dia] ?? []));
+                }
+            }
+            $filas[$i]['horarios'] = $horarios;
+            if ($horas = array_merge(...array_values($horarios))) {
+                $filas[$i]['inicio'] = min($filas[$i]['inicio'], ...$horas);
+                $filas[$i]['fin']    = max($filas[$i]['fin'], ...$horas);
+            }
+        }
 
         if ($errores = SedesConciliador::validar($filas)) {
             return back()->withInput()->withErrors($errores);

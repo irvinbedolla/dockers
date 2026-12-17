@@ -410,6 +410,7 @@
 @section('scripts')
     <!--Estilos y Librerías Externas -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="{{ asset('assets/js/audiencias/aviso_horario.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
         .fc-event { padding: 3px 6px !important; border-radius: 4px !important; font-size: 12px !important; cursor: pointer; }
@@ -656,6 +657,13 @@
                             const estadoClick = info.event.extendedProps?.estado || null;
                             const titulo = info.event?.title ? String(info.event.title) : '';
 
+                            // Fuera de los horarios marcados del conciliador: sólo quien puede empalmar sigue, con aviso.
+                            const fueraHorario = AvisoHorario.mensaje(info.event);
+                            if (fueraHorario && !PUEDE_EMPALMAR) {
+                                Swal.fire({ icon: 'warning', title: 'Fuera de su horario', html: fueraHorario + '<br><br>Sólo un Super Usuario puede agendarla a esa hora. Elige otro horario.' });
+                                return;
+                            }
+
                             if (estadoClick === 'ocupado') {
                                 if (window.Swal){
                                     Swal.fire({
@@ -683,13 +691,13 @@
                                 $('#fechaSeleccionada').val(slot.toISOString().split('T')[0]);
                                 $('#horaSeleccionada').val(slot.toTimeString().substring(0,5)+':00');
                                 $('#btnGuardarReagenda').prop('disabled', false);
-
-                                
                             }
+                            if (fueraHorario) { AvisoHorario.antes(info, function () {}); }
                         },
                         eventDidMount: function(info){
                             const estado = info.event.extendedProps.estado;
                             if(estado){ info.el.classList.add('fc-est-'+estado, 'fc-event-'+estado); }
+                            AvisoHorario.montar(info);
                         }
                     });
                     calendarReagendar.render();

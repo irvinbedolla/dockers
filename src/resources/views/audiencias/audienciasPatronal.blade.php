@@ -1769,6 +1769,7 @@
 @section('scripts')
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css">
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="{{ asset('assets/js/audiencias/aviso_horario.js') }}"></script>
     <style>
         
         .fc-event { 
@@ -2291,6 +2292,8 @@
                             const duracionSlotMin = slotFin ? (slotFin.getTime() - slot.getTime()) / 60000 : null;
                             const esHorarioCorto = duracionSlotMin !== null && duracionSlotMin <= 45;
 
+                            // Fuera de sus horarios marcados: se avisa primero y luego siguen los demás avisos.
+                            AvisoHorario.antes(info, function () {
                             if (esHorarioCorto && window.Swal && typeof Swal.fire === 'function') {
                                 Swal.fire({
                                     icon: 'warning',
@@ -2302,6 +2305,7 @@
                             } else {
                                 mostrarAvisoNotificacionSiAplica();
                             }
+                            });
                         } else {
                             Swal.fire({
                                 icon: 'warning',
@@ -2313,6 +2317,7 @@
                     eventDidMount: function(info){
                         const estado = info.event.extendedProps.estado;
                         if(estado){ info.el.classList.add('fc-est-'+estado); info.el.classList.add('fc-event-'+estado); }
+                        AvisoHorario.montar(info);
                     }
                 });
                 calendarReagendar.render();

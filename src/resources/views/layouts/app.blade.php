@@ -711,6 +711,20 @@
         </script>
     @stack('scripts')
 
+    {{-- Audiencia reagendada fuera de los horarios marcados del conciliador (se permite, con aviso). --}}
+    @if(session('aviso_horario'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                var aviso = @json(session('aviso_horario'));
+                if (typeof swal === 'function') {
+                    swal({ title: 'Fuera de su horario', text: aviso, type: 'warning', confirmButtonText: 'Entendido' });
+                } else {
+                    alert(aviso);
+                }
+            });
+        </script>
+    @endif
+
     @if(session('error'))
         <script>
             document.addEventListener('DOMContentLoaded', function() {

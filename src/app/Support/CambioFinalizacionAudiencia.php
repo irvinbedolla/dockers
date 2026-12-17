@@ -121,6 +121,11 @@ class CambioFinalizacionAudiencia
                     && ($choque = AgendaAudiencias::choque($conciliador, $fecha, $hora, $audiencia->id))) {
                     $faltan[] = AgendaAudiencias::mensajeChoque($choque);
                 }
+                // Fuera de sus horarios marcados: quien puede empalmar ya vio el aviso en el calendario.
+                if (! AgendaAudiencias::puedeEmpalmar($user, $conciliador)
+                    && ($fuera = AgendaAudiencias::fueraDeHorario($conciliador, $audiencia->delegacion, $fecha, $hora))) {
+                    $faltan[] = $fuera;
+                }
             }
         }
 

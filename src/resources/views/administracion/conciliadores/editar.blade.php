@@ -16,6 +16,7 @@
         'sede' => $s['sede'], 'modalidad' => $s['modalidad'], 'dias' => $s['dias'],
         'inicio' => $s['inicio'], 'fin' => $s['fin'], 'sala' => $s['sala'],
         'desde' => $s['desde'] ?? null, 'hasta' => $s['hasta'] ?? null, 'exclusiva' => $s['exclusiva'] ?? false,
+        'todos' => ($s['horarios'] ?? null) === null ? '1' : '0', 'horas' => $s['horarios'] ?? [],
     ], $sedes));
     if (! $filas) {
         $filas = [['sede' => $conciliador->delegacion, 'modalidad' => SC::PRESENCIAL, 'dias' => array_keys(PermisosConciliador::DIAS),
@@ -64,6 +65,7 @@
                 <ul class="cn-reglas">
                     <li>Puede atender varias sedes, aunque no sean de su delegación: <strong>a lo más una presencial</strong> y las demás <strong>virtuales</strong>.</li>
                     <li>Cada sede tiene sus <strong>días fijos</strong> y su horario. El reparto automático sólo le da audiencias de una sede en sus días y horas de esa sede, y nunca dos a la misma hora.</li>
+                    <li>Con <strong>horarios marcados</strong>, el reparto sólo usa esas horas. Al reagendar, el conciliador (en sus audiencias) y el Super Usuario pueden elegir otra hora con un aviso.</li>
                     <li>El citatorio, el acta y el convenio salen de la sede donde se celebra la audiencia. Fuera de su sede se imprime la sala que pongas aquí (si no, «{{ SC::SALA_FUERA }}»).</li>
                     <li>Los cambios aplican a las audiencias que se agenden desde ahora: las ya agendadas no se mueven.</li>
                 </ul>
@@ -174,6 +176,37 @@
         document.getElementById('cnContador').textContent = filas().length + (filas().length === 1 ? ' sede' : ' sedes');
     }
 
+    const HORARIOS = @json(SC::HORARIOS); // hora => ¿sólo reagenda?
+
+    function diasDe(fila) {
+        return Array.from(fila.querySelectorAll('[data-dias] input:checked')).map(function (c) { return c.value; });
+    }
+    function casillas(fila, dia) {
+        return Array.from(fila.querySelectorAll('[data-hora]')).filter(function (c) { return !dia || c.dataset.diaHora === dia; });
+    }
+    // Las horas que atiende ese día: las marcadas o, con "Todos los horarios", las de su Desde / Hasta.
+    function horasDe(d, dia) {
+        if (!d.todos) { return d.horas[dia] || []; }
+        return Object.keys(HORARIOS).filter(function (h) { return d.inicio <= h && h <= d.fin; });
+    }
+    // Un día sin nada marcado arranca con todas las horas de su Desde / Hasta.
+    function premarcar(fila, dia) {
+        const cs = casillas(fila, dia);
+        if (cs.some(function (c) { return c.checked; })) { return; }
+        const ini = fila.querySelector('[data-campo=inicio]').value || '00:00';
+        const fin = fila.querySelector('[data-campo=fin]').value || '23:59';
+        cs.forEach(function (c) { c.checked = ini <= c.value && c.value <= fin; });
+    }
+    function resumen(d) {
+        const grupos = {};
+        d.dias.forEach(function (dia) {
+            const hs = d.horas[dia] || [];
+            const t = hs.length === Object.keys(HORARIOS).length ? 'todos' : hs.join(', ');
+            if (t) { (grupos[t] = grupos[t] || []).push(DIAS[dia]); }
+        });
+        return Object.keys(grupos).map(function (t) { return grupos[t].join(', ') + ': ' + t; }).join(' · ');
+    }
+
     function leer() {
         return filas().map(function (fila) {
             const modo = fila.querySelector('input[type=radio]:checked');
@@ -181,7 +214,12 @@
                 fila: fila,
                 sede: fila.querySelector('select').value,
                 modalidad: modo ? modo.value : '',
-                dias: Array.from(fila.querySelectorAll('input[type=checkbox]:checked')).map(function (c) { return c.value; }),
+                dias: diasDe(fila),
+                todos: fila.querySelector('[data-todos]').checked,
+                horas: casillas(fila).reduce(function (o, c) {
+                    if (c.checked) { (o[c.dataset.diaHora] = o[c.dataset.diaHora] || []).push(c.value); }
+                    return o;
+                }, {}),
                 inicio: fila.querySelector('[data-campo=inicio]').value,
                 fin: fila.querySelector('[data-campo=fin]').value
             };
@@ -198,6 +236,14 @@
             d.fila.classList.toggle('cn-fila--virtual', d.modalidad !== PRESENCIAL);
             d.fila.querySelector('[data-titulo]').textContent = (d.sede || 'Nueva sede') + (d.modalidad ? ' · ' + (d.modalidad === PRESENCIAL ? 'Presencial' : 'Virtual') : '');
             const sala = d.fila.querySelector('[data-campo=sala]');
+            d.fila.querySelector('[data-rejilla]').hidden = d.todos;
+            d.fila.querySelector('[data-ayuda-todos]').hidden = !d.todos;
+            d.fila.querySelectorAll('[data-rango]').forEach(function (c) { c.hidden = !d.todos; });
+            casillas(d.fila).forEach(function (c) {
+                c.disabled = d.todos || d.dias.indexOf(c.dataset.diaHora) === -1;
+                c.parentNode.classList.toggle('cn-rejilla__no', d.dias.indexOf(c.dataset.diaHora) === -1);
+            });
+            d.fila.querySelector('[data-resumen]').textContent = resumen(d);
             sala.placeholder = d.sede && d.sede !== ADSCRIPCION ? SALA_FUERA : 'La de siempre';
         });
 
@@ -210,17 +256,21 @@
             if (!bloques.length) { td.innerHTML = '<span class="cn-vacio">—</span>'; }
             bloques.forEach(function (d) {
                 const b = document.createElement('span');
-                b.className = 'cn-bloque' + (d.modalidad === PRESENCIAL ? '' : ' cn-bloque--virtual');
+                b.className = 'cn-bloque' + (d.modalidad === PRESENCIAL ? '' : ' cn-bloque--virtual') + (d.todos ? '' : ' cn-bloque--horas');
                 b.style.setProperty('--c', COLORES[d.sede] || '#496163');
                 b.textContent = d.sede + ' ';
                 const h = document.createElement('small');
-                h.textContent = d.inicio + '–' + d.fin;
+                h.textContent = d.todos ? d.inicio + '–' + d.fin : horasDe(d, dia).join(', ');
                 b.appendChild(h);
                 td.appendChild(b);
             });
             for (let i = 0; i < bloques.length; i++) {
                 for (let j = i + 1; j < bloques.length; j++) {
-                    if (bloques[i].inicio < bloques[j].fin && bloques[j].inicio < bloques[i].fin) {
+                    const otras = horasDe(bloques[j], dia);
+                    const encima = bloques[i].todos && bloques[j].todos
+                        ? bloques[i].inicio < bloques[j].fin && bloques[j].inicio < bloques[i].fin
+                        : horasDe(bloques[i], dia).some(function (h) { return otras.indexOf(h) !== -1; });
+                    if (encima) {
                         const par = bloques[i].sede + ' y ' + bloques[j].sede;
                         (avisos[par] = avisos[par] || []).push(DIAS[dia]);
                     }
@@ -235,6 +285,15 @@
         if (new Set(sedes).size !== sedes.length) { errores.push('Una sede aparece dos veces.'); }
         datos.forEach(function (d) {
             if (d.sede && !d.dias.length) { errores.push(d.sede + ': elige al menos un día.'); }
+            if (!d.todos) {
+                d.dias.forEach(function (dia) {
+                    if (!(d.horas[dia] || []).length) { errores.push((d.sede || 'Sede') + ': marca al menos un horario el ' + DIAS[dia] + ' o quita ese día.'); }
+                });
+                const marcadas = d.dias.reduce(function (t, dia) { return t.concat(d.horas[dia] || []); }, []);
+                if (marcadas.length && marcadas.every(function (h) { return HORARIOS[h]; })) {
+                    errores.push((d.sede || 'Sede') + ': sólo tiene horas de reagenda, así que no recibirá audiencias automáticas.');
+                }
+            }
             if (d.inicio && d.fin && d.inicio >= d.fin) { errores.push((d.sede || 'Sede') + ': la salida debe ser después de la entrada.'); }
         });
 
@@ -264,6 +323,27 @@
         boton.closest('[data-fila]').remove();
         renumerar();
         pintar();
+    });
+    // Horarios: clic en "Todas", en el día o en la hora marca o quita el grupo.
+    caja.addEventListener('click', function (e) {
+        const boton = e.target.closest('[data-marcar]');
+        if (!boton) { return; }
+        const cs = casillas(boton.closest('[data-fila]')).filter(function (c) {
+            return !c.disabled && (boton.dataset.marcar === 'todo'
+                || (boton.dataset.marcar === 'dia' ? c.dataset.diaHora : c.value) === boton.dataset.valor);
+        });
+        const marcar = cs.some(function (c) { return !c.checked; });
+        cs.forEach(function (c) { c.checked = marcar; });
+        pintar();
+    });
+    caja.addEventListener('change', function (e) {
+        const fila = e.target.closest('[data-fila]');
+        if (fila.querySelector('[data-todos]').checked) { return; }
+        if (e.target.matches('[data-todos]')) {
+            diasDe(fila).forEach(function (dia) { premarcar(fila, dia); });
+        } else if (e.target.closest('[data-dias]') && e.target.checked) {
+            premarcar(fila, e.target.value);
+        }
     });
     caja.addEventListener('change', pintar);
     caja.addEventListener('input', pintar);
