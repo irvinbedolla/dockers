@@ -19,6 +19,13 @@ class ReporteAtencion
 
     public const MODOS = ['dia' => 'Día', 'mes' => 'Mes', 'anio' => 'Año', 'rango' => 'Rango'];
 
+    /** Los momentos del trámite como los vive la persona (para el reporte). */
+    public const ETAPAS_TEXTO = [
+        'Recepción'        => 'Recepción en la sede',
+        'Captura de datos' => 'Registro de la solicitud',
+        'Conciliador(a)'   => 'Audiencia con el conciliador',
+    ];
+
     private const MESES = [1 => 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
     private const VERDE = '#3F8F5E';
@@ -136,7 +143,7 @@ class ReporteAtencion
     {
         $g = [];
         $etapas = array_values($d['etapas']);
-        $g['etapas'] = GraficaSvg::barras(array_column($etapas, 'nombre'), [
+        $g['etapas'] = GraficaSvg::barras(array_map(fn ($n) => self::ETAPAS_TEXTO[$n] ?? $n, array_column($etapas, 'nombre')), [
             ['nombre' => 'Buena', 'color' => self::VERDE, 'valores' => array_column($etapas, 'buena')],
             ['nombre' => 'Regular', 'color' => self::ORO, 'valores' => array_column($etapas, 'regular')],
             ['nombre' => 'Mala', 'color' => self::ROJO, 'valores' => array_column($etapas, 'mala')],
@@ -145,22 +152,22 @@ class ReporteAtencion
         $filas = $d['serie']['filas'];
         $muchas = count($filas) > 16;
         $g['serie'] = GraficaSvg::barras(array_column($filas, 'corta'), [
-            ['nombre' => 'Respuestas', 'color' => '#496163', 'valores' => array_column($filas, 'n')],
+            ['nombre' => 'Formularios contestados', 'color' => '#496163', 'valores' => array_column($filas, 'n')],
         ], ['ancho' => 1000, 'alto' => 250, 'rotar' => $muchas, 'leyenda' => false, 'valor' => count($filas) > 24 ? null : fn ($v) => $v ? number_format($v) : '', 'etiquetas_chicas' => true]);
         $conIndice = array_values(array_filter($filas, fn ($f) => $f['indice'] !== null));
         if (count($conIndice) > 1) {
             $g['tendencia'] = GraficaSvg::lineas(array_column($conIndice, 'corta'), [
-                ['nombre' => 'Índice general', 'color' => '#496163', 'valores' => array_column($conIndice, 'indice')],
-                ['nombre' => 'Conciliador(a)', 'color' => self::ORO, 'valores' => array_map(fn ($f) => $f['conciliador'] ?? 0, $conIndice)],
+                ['nombre' => 'Calificación general', 'color' => '#496163', 'valores' => array_column($conIndice, 'indice')],
+                ['nombre' => 'Audiencia con el conciliador', 'color' => self::ORO, 'valores' => array_map(fn ($f) => $f['conciliador'] ?? 0, $conIndice)],
             ], ['ancho' => 1000, 'alto' => 250, 'max' => 100, 'rotar' => count($conIndice) > 16, 'punto' => count($conIndice) > 31 ? 3 : 5, 'grosor' => 2.5, 'valor' => count($conIndice) > 16 ? null : fn ($v) => (string) (int) $v, 'etiquetas_chicas' => true]);
         }
 
         if (count($d['porSede']) > 0) {
             $s = $d['porSede'];
             $g['sedes'] = GraficaSvg::barras(array_column($s, 'etiqueta'), [
-                ['nombre' => 'Recepción', 'color' => '#8FA7A5', 'valores' => array_map(fn ($r) => $r['recepcion'] ?? 0, $s)],
-                ['nombre' => 'Captura', 'color' => '#496163', 'valores' => array_map(fn ($r) => $r['captura'] ?? 0, $s)],
-                ['nombre' => 'Conciliador(a)', 'color' => self::ORO, 'valores' => array_map(fn ($r) => $r['conciliador'] ?? 0, $s)],
+                ['nombre' => 'Recepción en la sede', 'color' => '#8FA7A5', 'valores' => array_map(fn ($r) => $r['recepcion'] ?? 0, $s)],
+                ['nombre' => 'Registro de la solicitud', 'color' => '#496163', 'valores' => array_map(fn ($r) => $r['captura'] ?? 0, $s)],
+                ['nombre' => 'Audiencia con el conciliador', 'color' => self::ORO, 'valores' => array_map(fn ($r) => $r['conciliador'] ?? 0, $s)],
             ], ['ancho' => 1000, 'alto' => 260, 'max' => 100, 'valor' => fn ($v) => $v ? (string) (int) $v : '', 'etiquetas_chicas' => true, 'tam_valor' => 10]);
         }
 
@@ -178,7 +185,7 @@ class ReporteAtencion
         $fav = $d['imparcialidad']['favorece'];
         if (array_sum($fav)) {
             $g['imparcialidad'] = GraficaSvg::pastel(array_values(array_filter([
-                ['nombre' => 'Parejo con los dos', 'valor' => $fav['equilibrado'], 'color' => self::VERDE],
+                ['nombre' => 'Fue imparcial', 'valor' => $fav['equilibrado'], 'color' => self::VERDE],
                 ['nombre' => 'Favoreció al trabajador', 'valor' => $fav['trabajador'], 'color' => self::ORO],
                 ['nombre' => 'Favoreció al empleador', 'valor' => $fav['empleador'], 'color' => self::ROJO],
             ], fn ($p) => $p['valor'] > 0)), ['centro' => number_format(array_sum($fav)), 'centro_sub' => 'opiniones', 'alto' => 220]);

@@ -311,19 +311,19 @@ class EstadisticasAtencion
         $t = $c['trato'];
         $r = [];
         if ($m['trato'] !== null && $m['trato'] >= 80) {
-            $r[] = 'Trato calificado con '.$m['trato'].'/100: '.$t['buena'].' de '.$t['n'].' lo calificaron «bueno»'.($t['mala'] ? '' : ' y nadie «malo»').'.';
+            $r[] = 'Su trato en la audiencia tiene '.$m['trato'].' de 100: '.$t['buena'].' de '.$t['n'].' personas lo calificaron «bueno»'.($t['mala'] ? '' : ' y nadie «malo»').'.';
         }
         if ($m['parejo'] !== null && $m['parejo'] >= 80) {
-            $r[] = 'Imparcial: '.self::p($m['parejo']).' sintió que fue parejo con las dos partes.';
+            $r[] = 'El '.self::p($m['parejo']).' de las personas lo sintió imparcial («parejo y justo con los dos»).';
         }
         if ($m['derechos'] !== null && $m['derechos'] >= 80) {
-            $r[] = 'Explicó sus derechos al '.self::p($m['derechos']).' de quienes contestaron.';
+            $r[] = 'El '.self::p($m['derechos']).' dijo que sí le explicó sus derechos y obligaciones.';
         }
         if ($c['convenios'] > 0 && $c['presion'] === 0) {
-            $r[] = 'Ninguna queja de presión al firmar en sus '.$c['convenios'].' convenio'.($c['convenios'] === 1 ? '' : 's').'.';
+            $r[] = 'Nadie dijo haber sentido presión al firmar en sus '.$c['convenios'].' convenio'.($c['convenios'] === 1 ? '' : 's').'.';
         }
 
-        return $r ?: ['Es de los mejor calificados del periodo, aunque ningún rubro destaca por encima de 80.'];
+        return $r ?: ['Es de los mejor calificados del periodo, aunque ninguna de las cuatro preguntas pasa de 80 de 100.'];
     }
 
     /** Por qué está abajo (lo más grave primero). */
@@ -339,17 +339,17 @@ class EstadisticasAtencion
             $r[] = $t['mala'].' de '.$t['n'].($t['mala'] === 1 ? ' calificó' : ' calificaron').' su trato como «malo» ('.self::p($t['pctMala']).').';
         }
         if ($m['trato'] !== null && $m['trato'] < 70) {
-            $r[] = 'Trato con '.$m['trato'].'/100: '.$t['regular'].' «regular» y '.$t['mala'].' «malo».';
+            $r[] = 'Su trato en la audiencia tiene '.$m['trato'].' de 100: '.$t['regular'].' personas lo calificaron «regular» y '.$t['mala'].' «malo».';
         }
         if ($m['parejo'] !== null && $m['parejo'] < 70) {
             $lado = $c['alTrab'] >= $c['alEmp'] ? 'al trabajador' : 'al empleador';
-            $r[] = 'Sólo '.self::p($m['parejo']).' lo sintió parejo; '.max($c['alTrab'], $c['alEmp']).' percibieron que favoreció '.$lado.'.';
+            $r[] = 'Sólo el '.self::p($m['parejo']).' lo sintió imparcial; '.max($c['alTrab'], $c['alEmp']).' personas sintieron que favoreció '.$lado.'.';
         }
         if ($m['derechos'] !== null && $m['derechos'] < 70) {
-            $r[] = 'Sólo explicó derechos al '.self::p($m['derechos']).' de quienes contestaron.';
+            $r[] = 'Sólo el '.self::p($m['derechos']).' dijo que le explicó sus derechos y obligaciones.';
         }
 
-        return $r ?: ['Tiene el puntaje más bajo del grupo, pero sus calificaciones siguen siendo buenas: ningún rubro preocupa.'];
+        return $r ?: ['Tiene la calificación más baja del grupo, pero ninguna pregunta está en un nivel preocupante.'];
     }
 
     private static function p(?float $v): string
