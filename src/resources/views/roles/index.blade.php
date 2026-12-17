@@ -139,7 +139,7 @@
             height: 40px;
             border-radius: 10px;
             background: #EDF1F1;
-            color: #456061;
+            color: #7B8A8B;
             font-size: 18px;
         }
         .rl-nombre {
