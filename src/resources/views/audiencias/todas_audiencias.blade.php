@@ -42,19 +42,23 @@
         'No conciliacion reagendada', 'No conciliacion', 'Incumplimiento', 'Conciliacion',
         'Concluida', 'Reinstalacion', 'Confirmado', 'Pendiente', 'Desistimiento',
     ];
+
+    // Se consultan una sola vez y no en cada audiencia: son las mismas para toda la página.
+    $puede = collect(['audiencias_revisar', 'audiencias_subir_documentos', 'audiencias_iniciar', 'audiencia_ver_documento_digital', 'audiencias_ver_citatorios'])
+        ->mapWithKeys(fn ($permiso) => [$permiso => auth()->user()->can($permiso)]);
 @endphp
 
 @section('page_css')
     @include('turnos._estilos')
     <style>
-        /* Un tono por estatus (los so-t-* son los de Solicitudes). */
+        /* Un tono por estatus. Mismas clases so-t-* que Solicitudes, pero con colores propios de este índice. */
         .so-t-confirmadas     { background: #E3EFF3; color: #1D5F73; }
         .so-t-conciliadas     { background: #E5F3EA; color: #1E7B3C; }
-        .so-t-no_conciliacion { background: #E7ECEC; color: #496163; }
-        .so-t-incumplimiento  { background: #F6E4EA; color: #8C1D40; }
-        .so-t-archivadas      { background: #EEF0F0; color: #5B6667; }
+        .so-t-no_conciliacion { background: #FDE3E1; color: #B3241B; }
+        .so-t-incumplimiento  { background: #8C1D40; color: #fff; }
+        .so-t-archivadas      { background: #FFF1B8; color: #735700; }
         .so-t-otras           { background: #EEEAF4; color: #5B4A7A; }
-        .au-t-reagendada      { background: #FBF4E1; color: #8A6A12; }
+        .au-t-reagendada      { background: #FDE6D3; color: #A84A0B; }
 
         /* Filtros con la misma disposición que Solicitudes. */
         .rt-filtros { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
@@ -158,6 +162,73 @@
         .rt-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--tn-tenue); }
         .rt-vacio { padding: 48px 16px; text-align: center; color: var(--tn-suave); }
         .rt-vacio i { font-size: 34px; display: block; margin-bottom: 10px; color: var(--tn-verde-claro); }
+
+        /* ---------- Móvil: tarjetas agrupadas por fecha ---------- */
+        .au-dia { margin: 20px 2px 8px; font-size: 13px; font-weight: 700; color: var(--tn-suave); }
+        .au-lista { display: grid; gap: 12px; }
+        .au-card { background: #fff; border: 1px solid var(--tn-borde); border-radius: 12px; transition: border-color .15s ease; }
+        .au-card:has(.au-abrir[aria-expanded="true"]) { border-color: var(--tn-verde-claro); }
+
+        .au-cabeza {
+            position: relative;
+            display: grid;
+            grid-template-columns: 40px minmax(0, 1fr) 44px;
+            gap: 2px 12px;
+            padding: 12px 8px 12px 14px;
+        }
+        .au-icono {
+            display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px;
+            background: #EDF1F1; color: #7B8A8B; font-size: 18px;
+        }
+        .au-nue { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; color: var(--tn-tinta); overflow-wrap: anywhere; }
+        .au-nombre { margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--tn-suave); overflow-wrap: anywhere; }
+        .au-linea { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+        .au-hora { font-size: 12.5px; font-weight: 600; color: var(--tn-suave); white-space: nowrap; }
+        .au-abrir {
+            grid-column: 3; grid-row: 2; align-self: end; justify-self: center;
+            width: 44px; height: 32px; border: 0; background: none; color: var(--tn-suave);
+        }
+        /* Toda la cabecera abre la tarjeta; los tres puntos van después en el HTML y quedan encima. */
+        .au-abrir::after { content: ""; position: absolute; inset: 0; border-radius: 11px; }
+        .au-abrir:focus { outline: none; }
+        .au-abrir:focus-visible::after { outline: 2px solid var(--tn-dorado); outline-offset: 2px; }
+        .au-abrir i { display: inline-block; transition: transform .2s ease; }
+        .au-abrir[aria-expanded="true"] i { transform: rotate(180deg); }
+        .au-opciones { position: relative; grid-column: 3; grid-row: 1; justify-self: center; }
+        .au-mas { width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--tn-suave); }
+        .au-mas:hover, .au-mas[aria-expanded="true"] { background: #EEF2F2; color: var(--tn-tinta); }
+        .au-mas:focus-visible { outline: 2px solid var(--tn-dorado); outline-offset: 2px; }
+
+        .au-detalle { padding: 12px 14px 14px; border-top: 1px solid #EEF2F2; }
+        .au-datos { display: grid; gap: 8px; margin: 0; font-size: 13.5px; }
+        .au-datos > div { display: flex; justify-content: space-between; gap: 16px; }
+        .au-datos dt { flex: 0 0 auto; font-weight: 400; color: var(--tn-suave); }
+        .au-datos dd { margin: 0; min-width: 0; text-align: right; font-weight: 600; color: var(--tn-tinta); overflow-wrap: anywhere; }
+        .au-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+        .au-botones > * { flex: 1 1 130px; }
+        .au-botones .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+
+        .au-pie { display: grid; justify-items: center; gap: 10px; margin: 18px 0 24px; font-size: 13px; color: var(--tn-suave); }
+        .tn .au-pie .page-item:not(.active) .page-link:hover { background: #EEF2F2; color: var(--tn-verde); }
+        /* Los botones se encogen para que quepan todos en una fila, también a 320 px. */
+        .au-pie nav { width: 100%; }
+        .au-pie .pagination { justify-content: center; }
+        .au-pie .page-item { flex: 0 1 42px; min-width: 0; }
+        .au-pie .page-link { display: grid; place-items: center; width: 100%; height: 44px; padding: 0; font-size: 14px; }
+
+        .au-card .dropdown-menu { max-width: calc(100vw - 48px); }
+        .au-card .dropdown-menu .dropdown-item { padding: 10px 16px; font-size: 14px; line-height: 1.4; white-space: normal; }
+
+        @media (max-width: 767.98px) {
+            .au-resultados { padding: 0; border: 0; background: none; }
+            .rt-buscar i { left: 14px; }
+            .rt-dia .form-control { min-width: 0; }
+            .rt-atajos { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .rt-atajos::-webkit-scrollbar { display: none; }
+            .rt-atajo { flex: 0 0 auto; padding: 8px 14px; }
+            .rt-encabezado-dia { scroll-margin-top: 84px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .au-card, .au-abrir i { transition: none; } }
     </style>
 @endsection
 
@@ -249,7 +320,7 @@
                     </form>
                 </div>
 
-                <div class="tn-tarjeta mt-3">
+                <div class="tn-tarjeta au-resultados mt-3">
                     <div class="rt-encabezado-dia" aria-live="polite">
                         <h4>{{ $fecha ? $fechaLarga($fecha) : 'Todos los días' }}</h4>
                         <span>
@@ -266,7 +337,7 @@
                         {{-- Los desplegables de Documentos se posicionan con Popper en
                              estrategia 'fixed' (más abajo), así que el scroll horizontal
                              no los recorta. --}}
-                        <div class="table-responsive mt-2">
+                        <div class="table-responsive mt-2 d-none d-md-block">
                             <table id="example" class="table table-hover tn-tabla w-100">
                                 <thead>
                                     <tr>
@@ -350,47 +421,7 @@
                                                                 <button class="btn btn-outline-secondary btn-sm dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                                                     <i class="bi bi-folder2-open me-1"></i> Documentos
                                                                 </button>
-                                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                                                                    <li>
-                                                                        <button type="button" class="dropdown-item btn-cargar-lista-docs" data-id="{{ $audiencia->id_solicitud }}" data-doc-url="{{ signedDocRoute('VerDocumentosAudiencia', ['id' => $audiencia->id_solicitud]) }}">
-                                                                            Documentos Digitales
-                                                                        </button>
-                                                                    </li>
-
-                                                                    @if($estatus == "Archivada en Audiencia")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFfalltaInteres', $audiencia->id_solicitud) }}" target="_blank">Acta de Archivo</a></li>
-                                                                        <li><a class="dropdown-item" href="{{ route('VerPDFAudiencia', $audiencia->id_solicitud) . '?audiencia_id=' . $audiencia->id }}" target="_blank">Acta de Audiencia</a></li>
-                                                                    @elseif($estatus == "Archivada")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFfalltaInteres', $audiencia->id_solicitud) }}" target="_blank">Acta de Archivo</a></li>
-                                                                    @elseif($estatus == "Incompetencia")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFincompetencia', $audiencia->id_solicitud) }}" target="_blank">Incompetencia</a></li>
-                                                                    @elseif($estatus == "Comparecencia")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFinteres', $audiencia->id_solicitud) }}" target="_blank">Acta de incomparecencia</a></li>
-                                                                    @elseif($estatus == "Reagendada" || $estatus == "No conciliacion reagendada")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFnotificacion_solicitante', $audiencia->id_solicitud) }}" target="_blank">Notificación al solicitante</a></li>
-                                                                    @elseif($estatus == "No conciliacion")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFno_conciliacion', $audiencia->id_solicitud) . '?audiencia_id=' . $audiencia->id }}" target="_blank">Constancias de no conciliación (En un solo archivo)</a></li>
-                                                                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#noConciliacion" data-id="{{ $audiencia->id_solicitud }}" data-audiencia-id="{{ $audiencia->id }}">Constancias de no conciliación</button></li>
-                                                                    @elseif($estatus == "Incumplimiento")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFincumplimientoAudiencia', $audiencia->id_solicitud) }}" target="_blank">Constancia de Incumplimiento</a></li>
-                                                                    @elseif(in_array($estatus, ['Conciliacion', 'Concluida', 'Reinstalacion']))
-                                                                        <li><a class="dropdown-item" href="{{ route('VerPDFAudiencia', $audiencia->id_solicitud) . '?audiencia_id=' . $audiencia->id }}" target="_blank">Acta de Audiencia</a></li>
-                                                                        <li>
-                                                                            <a class="dropdown-item"
-                                                                               href="{{ ($audiencia->tienePTU ? route('PDFconvenioPTU_SI_S', $audiencia->id_solicitud) : ($estatus == 'Reinstalacion' ? route('PDFconvenioreinstalacion', $audiencia->id_solicitud) : route('PDFconveniosolicitud', $audiencia->id_solicitud))) . '?audiencia_id=' . $audiencia->id }}"
-                                                                               target="_blank">Convenio</a>
-                                                                        </li>
-                                                                        @if($audiencia->constancia == 0)
-                                                                            <li><a class="dropdown-item" href="{{ route('PDFcumplimientoTotal', $audiencia->id_solicitud) }}" target="_blank">Constancia de cumplimiento</a></li>
-                                                                        @endif
-                                                                    @elseif($estatus == "Desistimiento")
-                                                                        <li><a class="dropdown-item" href="{{ route('PDFfalltaInteres', $audiencia->id_solicitud) }}" target="_blank">Acta de Desistimiento</a></li>
-                                                                    @endif
-
-                                                                    @can('audiencias_ver_citatorios')
-                                                                        <li><button type="button" class="dropdown-item btn-mostrar-registros" data-bs-toggle="modal" data-bs-target="#documentos" data-id="{{ $audiencia->id_solicitud }}" data-audiencia-id="{{ $audiencia->id }}">Citatorios</button></li>
-                                                                    @endcan
-                                                                </ul>
+                                                                @include('audiencias._menu_documentos')
                                                             </div>
                                                         @endif
                                                     @endcan
@@ -402,7 +433,9 @@
                             </table>
                         </div>
 
-                        <div class="rt-pie">
+                        @include('audiencias._tarjetas_movil')
+
+                        <div class="rt-pie d-none d-md-flex">
                             <span>Mostrando {{ number_format($audiencias->firstItem()) }}–{{ number_format($audiencias->lastItem()) }} de {{ number_format($audiencias->total()) }}</span>
                             @include('turnos._paginacion', ['pagina' => $audiencias])
                         </div>
@@ -590,6 +623,77 @@
                         }
                     });
             });
+        })();
+
+        // Tarjetas (móvil): páginas cortas sobre las que mandó el servidor. La página
+        // se guarda en el # de la URL para que recargar o volver no la pierda.
+        (function () {
+            var lista = document.getElementById('auTarjetas');
+            if (!lista) { return; }
+            var POR = Number(lista.dataset.porPagina);
+            var total = Number(lista.dataset.total);
+            var porBloque = Math.ceil(Number(lista.dataset.porServidor) / POR); // páginas cortas por página del servidor
+            var bloque = Number(lista.dataset.pagina);
+            var primera = (bloque - 1) * porBloque + 1;
+            var ultima = Math.max(1, Math.ceil(total / POR));
+            var tarjetas = Array.from(lista.querySelectorAll('.au-card'));
+            var paginas = document.getElementById('auPaginas');
+
+            function ir(n) {
+                var destino = Math.ceil(n / porBloque);
+                if (destino !== bloque) {
+                    var url = new URL(window.location.href);
+                    url.searchParams.set('page', destino);
+                    url.hash = 'p' + n;
+                    window.location.href = url.toString();
+                    return;
+                }
+                history.replaceState(null, '', '#p' + n);
+                pintar(n);
+                document.querySelector('.rt-encabezado-dia').scrollIntoView();
+                paginas.querySelector('[aria-current]').focus({ preventScroll: true });
+            }
+
+            function boton(contenido, etiqueta, n, estado) {
+                var li = document.createElement('li');
+                li.className = 'page-item ' + (estado || '');
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'page-link';
+                b.innerHTML = contenido;
+                b.disabled = estado === 'disabled';
+                if (etiqueta) { b.setAttribute('aria-label', etiqueta); }
+                if (estado === 'active') { b.setAttribute('aria-current', 'page'); }
+                b.addEventListener('click', function () { ir(n); });
+                li.appendChild(b);
+                paginas.appendChild(li);
+            }
+
+            function pintar(n) {
+                var desde = (n - primera) * POR;
+                tarjetas.forEach(function (t, i) { t.hidden = i < desde || i >= desde + POR; });
+                lista.querySelectorAll('.au-grupo').forEach(function (g) {
+                    g.hidden = !g.querySelector('.au-card:not([hidden])');
+                });
+                document.getElementById('auConteo').textContent = 'Mostrando ' + ((n - 1) * POR + 1).toLocaleString('es-MX')
+                    + '–' + Math.min(n * POR, total).toLocaleString('es-MX') + ' de ' + total.toLocaleString('es-MX');
+
+                paginas.textContent = '';
+                if (ultima === 1) { return; }
+                boton('<i class="bi bi-chevron-left"></i>', 'Página anterior', n - 1, n === 1 ? 'disabled' : '');
+                var previa = 0;
+                for (var i = 1; i <= ultima; i++) {
+                    if (i !== 1 && i !== ultima && Math.abs(i - n) > 1) { continue; }
+                    if (i - previa > 1) { boton('…', 'Páginas omitidas', n, 'disabled'); }
+                    boton(i, 'Página ' + i, i, i === n ? 'active' : '');
+                    previa = i;
+                }
+                boton('<i class="bi bi-chevron-right"></i>', 'Página siguiente', n + 1, n === ultima ? 'disabled' : '');
+            }
+
+            var pedida = Number((window.location.hash.match(/^#p(\d+)$/) || [])[1]);
+            var tope = Math.min(primera + porBloque - 1, ultima);
+            pintar(pedida >= primera && pedida <= tope ? pedida : primera);
         })();
 
         // Elegir un día o un orden ya filtra; no hace falta el botón.
