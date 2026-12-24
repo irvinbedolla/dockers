@@ -269,6 +269,17 @@
                     </div>
                 </a>
 
+                <a class="tn-tarjeta es-acceso" href="{{ route('estadisticas.cifras') }}">
+                    <div class="es-acceso__cabeza">
+                        <span class="es-acceso__icono" style="background:#EEF3F3;color:#496163;"><i class="bi bi-sliders"></i></span>
+                        <div>
+                            <h2 class="es-acceso__titulo">Cifras a la medida</h2>
+                            <span class="es-acceso__sub">Personas atendidas, convenios, montos… por año, mes, rango o desde el inicio; en imagen o PDF</span>
+                        </div>
+                        <i class="bi bi-chevron-right es-acceso__ir" aria-hidden="true"></i>
+                    </div>
+                </a>
+
                 @php($nm = $notificacionesMes)
                 <a class="tn-tarjeta es-acceso" href="{{ route('estadisticas.notificaciones') }}">
                     <div class="es-acceso__cabeza">

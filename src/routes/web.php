@@ -300,6 +300,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('role:Super Usuario|Estadistica|Directivo');
     Route::get('/estadisticas/turnos/descargar',        [EstadisticasController::class, 'turnosDescargar'])->name('estadisticas.turnos.descargar')
         ->middleware('role:Super Usuario|Estadistica|Directivo');
+    // Cifras a la medida: periodo, delegación y cifras a elegir; imagen o PDF (App\Support\CifrasMedida).
+    Route::get('/estadisticas/cifras',                   [App\Http\Controllers\EstadisticasCifrasController::class, 'index'])->name('estadisticas.cifras')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
+    Route::get('/estadisticas/cifras/pdf',               [App\Http\Controllers\EstadisticasCifrasController::class, 'pdf'])->name('estadisticas.cifras.pdf')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
     // Reconocimientos del mes: imagen descargable (App\Support\Reconocimientos).
     Route::get('/estadisticas/reconocimientos',          [EstadisticasController::class, 'reconocimientos'])->name('estadisticas.reconocimientos')
         ->middleware('role:Super Usuario|Estadistica|Directivo');

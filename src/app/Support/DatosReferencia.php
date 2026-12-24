@@ -104,6 +104,26 @@ class DatosReferencia
                     ['anio' => 2026, 'etiqueta' => '2026', 'audiencias' => 16850],
                 ],
             ],
+            'historico_anual' => [
+                'grupo' => 'historico', 'tipo' => 'tabla',
+                'titulo' => 'Histórico por año hasta el corte (Cifras a la medida)',
+                'ayuda' => 'Para /estadisticas/cifras: lo que se reportó cada año antes de la fecha de corte. El año del corte lleva sólo lo previo al corte (por ejemplo, 2026 = enero a septiembre) y 2022 sólo octubre a diciembre. Si un año falta aquí, o se pide sólo una parte de él, se usa lo que registra el SICONCILIO para esas fechas y la página lo avisa. Convenios no incluye ratificaciones.',
+                'columnas' => [
+                    'anio'           => ['Año', 'anio'],
+                    'personas'       => ['Personas atendidas', 'entero'],
+                    'asesorias'      => ['Asesorías', 'entero'],
+                    'solicitudes'    => ['Solicitudes confirmadas', 'entero'],
+                    'audiencias'     => ['Audiencias programadas', 'entero'],
+                    'convenios'      => ['Convenios', 'entero'],
+                    'ratificaciones' => ['Ratificaciones', 'entero'],
+                    'constancias'    => ['Constancias', 'entero'],
+                    'archivadas'     => ['Archivadas', 'entero'],
+                    'montos'         => ['Montos convenidos', 'moneda'],
+                ],
+                // Los años van listos para capturar; una celda vacía = se toma lo del sistema.
+                'valor' => array_map(fn ($a) => ['anio' => $a, 'personas' => null, 'asesorias' => null, 'solicitudes' => null, 'audiencias' => null,
+                    'convenios' => null, 'ratificaciones' => null, 'constancias' => null, 'archivadas' => null, 'montos' => null], range(2022, 2026)),
+            ],
             'conciliadores_ccl' => [
                 'grupo' => 'historico', 'tipo' => 'campos',
                 'titulo' => 'Conciliadores del Centro',
