@@ -237,7 +237,9 @@
         .vista-btn { border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 700; cursor: pointer; background: #CEA845; color: #2E3C3D; text-decoration: none; }
         .vista-btn--sec { background: #E3E8E8; }
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    {{-- html2canvas-pro: el mismo html2canvas, mantenido, que sí entiende colores modernos (oklch, color-mix)
+         como los que meten algunas extensiones del navegador; html2canvas 1.4.1 truena con ellos. --}}
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.12/dist/html2canvas-pro.min.js"></script>
     <script>
     (function () {
         var boton = document.getElementById('recDescargar');
@@ -250,12 +252,12 @@
         if (art) { art.addEventListener('change', function () { document.getElementById('recArt').textContent = art.value; }); }
         document.getElementById('recVistaCerrar').addEventListener('click', function () { vista.hidden = true; });
 
-        // Si cdnjs no responde, se intenta con jsdelivr.
+        // Si jsdelivr no responde, se intenta con html2canvas de cdnjs.
         function cargarGenerador() {
             if (typeof html2canvas !== 'undefined') { return Promise.resolve(); }
             return new Promise(function (ok, mal) {
                 var s = document.createElement('script');
-                s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+                s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
                 s.onload = ok;
                 s.onerror = function () { mal(new Error('no se pudo cargar el generador de imágenes (html2canvas)')); };
                 document.head.appendChild(s);
