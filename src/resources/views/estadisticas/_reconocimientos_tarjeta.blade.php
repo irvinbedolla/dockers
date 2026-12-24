@@ -21,15 +21,15 @@
     <div class="tn-tarjeta rc-tarjeta">
         <div>
             <h4><i class="bi bi-award" style="color:#CEA845"></i> Reconocimientos de {{ $rc['mes'] }}</h4>
-            <div class="rc-etq">Conciliadores con mayor efectividad</div>
+            <div class="rc-etq">Conciliadores (tabla de posiciones)</div>
             @if ($rc['conciliadores'])
                 <ol class="rc-lista">
                     @foreach ($rc['conciliadores'] as $c)
-                        <li><span class="m" style="background: {{ [1 => '#C9961A', 2 => '#9AA3A8', 3 => '#B0683A'][$c['lugar']] }}">{{ $c['lugar'] }}</span>{{ $c['nombre'] }}<small>{{ rtrim(rtrim(number_format($c['tasa'], 1), '0'), '.') }} % · {{ $c['convenios'] }} de {{ $c['resueltas'] }}</small></li>
+                        <li><span class="m" style="background: {{ [1 => '#C9961A', 2 => '#9AA3A8', 3 => '#B0683A'][$c['lugar']] ?? '#496163' }}">{{ $c['lugar'] }}</span>{{ $c['nombre'] }}<small>{{ $c['convenios'] }} convenios{{ $c['tasa'] !== null ? ' · '.rtrim(rtrim(number_format($c['tasa'], 1), '0'), '.').' % efectividad' : '' }}</small></li>
                     @endforeach
                 </ol>
             @else
-                <div class="rc-dato"><small>Todavía nadie tiene {{ $rc['minimo'] }} audiencias resueltas este mes.</small></div>
+                <div class="rc-dato"><small>Todavía no hay convenios en audiencia este mes.</small></div>
             @endif
         </div>
         <div>

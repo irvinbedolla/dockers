@@ -10,11 +10,10 @@ use Illuminate\Support\Str;
 /**
  * Reconocimientos del mes (imagen para redes y grupos, en /estadisticas):
  *
- *   conciliadores → los 3 con mayor tasa de efectividad: convenios logrados
- *                   en audiencia ÷ audiencias resueltas (con convenio o con
- *                   constancia de no conciliación). Sólo entra quien tiene
- *                   MINIMO audiencias resueltas en el mes, para que pocas
- *                   audiencias no decidan; el empate se rompe por más convenios.
+ *   conciliadores → los 3 primeros de la tabla de posiciones del Inicio
+ *                   (TablaPosiciones: convenios logrados en audiencia), con el
+ *                   mismo lugar; los empatados comparten lugar y medalla. Junto
+ *                   a cada uno va su efectividad (convenios ÷ audiencias resueltas).
  *   auxiliar      → el primer lugar de los auxiliares en la tabla de
  *                   posiciones (solicitudes capturadas + ratificaciones hechas).
  *   sede          → el mejor promedio de dos tasas: conciliación (convenios ÷
@@ -25,9 +24,6 @@ use Illuminate\Support\Str;
  */
 class Reconocimientos
 {
-    /** Audiencias resueltas mínimas para competir por efectividad. */
-    public const MINIMO = 10;
-
     public const MESES = [1 => 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
     /** Lo que cierra el asunto en audiencia (= TasaConciliacion::CONCLUIDAS). */
@@ -36,13 +32,15 @@ class Reconocimientos
     public static function armar(Carbon $inicio): array
     {
         $inicio = $inicio->copy()->startOfMonth();
-        $actual = $inicio->isSameMonth(now());
 
-        return Cache::remember(
-            'estadisticas.reconocimientos.v1.'.$inicio->format('Y-m'),
-            $actual ? now()->addMinutes(15) : now()->addDay(),
-            fn () => self::calcular($inicio)
-        );
+        // El mes en curso no lleva caché propio: lee la tabla de posiciones
+        // del Inicio (que ya se recalcula cada 15 min), así los lugares
+        // siempre coinciden con los del Inicio y cambian conforme avanza el mes.
+        if ($inicio->isSameMonth(now())) {
+            return self::calcular($inicio);
+        }
+
+        return Cache::remember('estadisticas.reconocimientos.v3.'.$inicio->format('Y-m'), now()->addDay(), fn () => self::calcular($inicio));
     }
 
     private static function calcular(Carbon $inicio): array
@@ -51,10 +49,12 @@ class Reconocimientos
         $hasta = $inicio->copy()->addMonth()->toDateString();
         $corte = min($hasta, now()->addDay()->toDateString());
 
-        $conciliadores = self::conciliadores($desde, $hasta);
+        $tabla = collect(TablaPosiciones::delMes($inicio)['grupos'] ?? []);
+        $grupoConc = $tabla->firstWhere('clave', 'conciliadores') ?? [];
+        $conciliadores = self::conciliadores($grupoConc['gente'] ?? []);
         $sedes = self::sedes($desde, $hasta, $corte);
 
-        $auxiliares = collect(TablaPosiciones::delMes($inicio)['grupos'] ?? [])->firstWhere('clave', 'auxiliares')['gente'] ?? [];
+        $auxiliares = $tabla->firstWhere('clave', 'auxiliares')['gente'] ?? [];
         $auxiliar = collect($auxiliares)->first(fn ($p) => $p['valor'] > 0);
         if ($auxiliar) {
             $auxiliar['sede'] = self::sede($auxiliar['sede']) ?? $auxiliar['sede'];
@@ -67,85 +67,41 @@ class Reconocimientos
             'clave'         => $inicio->format('Y-m'),
             'enCurso'       => $inicio->isSameMonth(now()),
             'corte'         => now()->format('d/m/Y H:i'),
-            'conciliadores' => array_slice($conciliadores['lista'], 0, 3),
-            'otros'         => array_slice($conciliadores['lista'], 3),
-            'pocas'         => $conciliadores['pocas'],
+            // Lo que mide la tabla de posiciones (hoy: convenios logrados en audiencia), para el texto de la imagen.
+            'criterio'      => self::criterio($grupoConc['unidad'] ?? 'convenios'),
+            'criterioTexto' => $grupoConc['cuenta'] ?? '',
+            'conciliadores' => array_slice($conciliadores, 0, 3),
+            'otros'         => array_slice($conciliadores, 3),
             'auxiliar'      => $auxiliar,
             'auxiliares'    => array_slice(array_values(array_filter($auxiliares, fn ($p) => $p['valor'] > 0)), 0, 5),
             'sede'          => $sedes[0] ?? null,
             'sedes'         => $sedes,
-            'minimo'        => self::MINIMO,
         ];
     }
 
-    /** Conciliadores con su tasa de efectividad; las cuentas duplicadas se suman por nombre. */
-    private static function conciliadores(string $desde, string $hasta): array
+    /**
+     * Conciliadores en el orden y con el lugar de la tabla de posiciones
+     * (convenios logrados en audiencia); se agrega su efectividad.
+     */
+    private static function conciliadores(array $gente): array
     {
-        $filas = DB::select("
-            SELECT u.id, u.name, u.delegacion, u.foto_perfil, u.sexo,
-                   COALESCE(s.convenios, 0) AS convenios,
-                   COALESCE(s.resueltas, 0) AS resueltas
-              FROM users u
-              JOIN (
-                    SELECT COALESCE(NULLIF(a.id_conciliador, 0), NULLIF(g.conciliador_id, 0)) AS user_id,
-                           SUM(sc.estatus_conciliacion = 'Conciliacion') AS convenios,
-                           SUM(sc.estatus_conciliacion IN ('Conciliacion', 'No conciliacion')) AS resueltas
-                      FROM seer_conciliadores sc
-                      LEFT JOIN audiencias   a ON a.id = sc.audiencia_id
-                      LEFT JOIN seer_general g ON g.id = sc.id_solicitud
-                     WHERE sc.fecha >= ? AND sc.fecha < ?
-                     GROUP BY 1
-                   ) s ON s.user_id = u.id
-             WHERE u.estatus = 'Activo'
-               AND u.email NOT LIKE '%temporal%'
-               AND u.name  NOT LIKE '%temporal%'
-               AND u.name  NOT LIKE '%prueba%'
-               AND EXISTS (
-                    SELECT 1 FROM model_has_roles mr JOIN roles r ON r.id = mr.role_id
-                     WHERE mr.model_id = u.id AND mr.model_type = ? AND r.name = 'Conciliador'
-                   )
-        ", [$desde, $hasta, \App\Models\User::class]);
-
-        $gente = [];
-        foreach ($filas as $f) {
-            $nombre = preg_replace('/\s+/', ' ', trim((string) $f->name));
-            $llave = Str::lower(Str::ascii($nombre));
-            $g = &$gente[$llave];
-            $g ??= ['nombre' => Str::title(mb_strtolower($nombre)), 'sede' => null, 'foto' => null, 'sexo' => null, 'convenios' => 0, 'resueltas' => 0, 'mayor' => -1];
-            $g['convenios'] += (int) $f->convenios;
-            $g['resueltas'] += (int) $f->resueltas;
-            $g['sexo'] ??= $f->sexo ?: null;
-            if ($g['foto'] === null && trim((string) $f->foto_perfil) !== '') {
-                $g['foto'] = $f->foto_perfil;
-                $g['sede'] = $f->delegacion;
+        $lista = [];
+        foreach ($gente as $p) {
+            if ((int) $p['valor'] <= 0) {
+                continue;
             }
-            if ((int) $f->resueltas > $g['mayor']) {
-                $g['mayor'] = (int) $f->resueltas;
-                $g['sede'] = $g['foto'] === null || $g['sede'] === null ? $f->delegacion : $g['sede'];
-            }
-            unset($g);
+            $lista[] = [
+                'nombre'    => $p['nombre'],
+                'sede'      => self::sede($p['sede']) ?? ($p['sede'] ? Str::title(mb_strtolower($p['sede'])) : null),
+                'foto'      => $p['foto'],
+                'convenios' => (int) $p['valor'],
+                'resueltas' => (int) $p['resueltas'],
+                'tasa'      => $p['resueltas'] ? round($p['valor'] * 100 / $p['resueltas'], 1) : null,
+                'lugar'     => (int) $p['puesto'],
+            ];
         }
 
-        $lista = $pocas = [];
-        foreach ($gente as $g) {
-            $g['sede'] = self::sede($g['sede']) ?? ($g['sede'] ? Str::title(mb_strtolower($g['sede'])) : null);
-            $g['tasa'] = $g['resueltas'] ? round($g['convenios'] * 100 / $g['resueltas'], 1) : null;
-            $g['articulo'] = self::articulo($g['nombre'], $g['sexo']);
-            unset($g['mayor']);
-            if ($g['resueltas'] >= self::MINIMO) {
-                $lista[] = $g;
-            } elseif ($g['resueltas'] > 0) {
-                $pocas[] = $g;
-            }
-        }
-        usort($lista, fn ($a, $b) => [$b['tasa'], $b['convenios'], $a['nombre']] <=> [$a['tasa'], $a['convenios'], $b['nombre']]);
-        foreach ($lista as $i => &$g) {
-            $g['lugar'] = $i + 1;
-        }
-        unset($g);
-        usort($pocas, fn ($a, $b) => $b['resueltas'] <=> $a['resueltas']);
-
-        return ['lista' => $lista, 'pocas' => $pocas];
+        return $lista;
     }
 
     /** Tasa de conciliación y de asuntos resueltos por sede, de la mejor a la peor (promedio de las dos). */
@@ -201,6 +157,15 @@ class Reconocimientos
         }
 
         return $sedes;
+    }
+
+    /** «convenios» → «convenios logrados»: lo que se lee en la franja de la imagen. */
+    private static function criterio(string $unidad): string
+    {
+        return match ($unidad) {
+            'convenios' => 'convenios logrados',
+            default     => $unidad,
+        };
     }
 
     /** Nombre oficial de la sede (sin importar mayúsculas ni acentos). */
