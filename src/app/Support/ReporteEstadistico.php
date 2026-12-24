@@ -412,6 +412,23 @@ class ReporteEstadistico
         ];
     }
 
+    /**
+     * Cifras del periodo por delegación (cada una con su oficina de apoyo) y
+     * el total, con personas atendidas y efectividad ya calculadas. Lo usa
+     * /estadisticas/cifras (App\Support\CifrasMedida).
+     */
+    public static function cifrasPeriodo(string $desde, string $hasta): array
+    {
+        $m = self::metricas($desde, $hasta);
+        $r = [];
+        foreach (self::SEDES as $sede => $oficina) {
+            $r[$sede] = self::fila(self::sumar([$m[$sede], $m[$oficina]]));
+        }
+        $r['total'] = self::fila(self::sumar(array_map(fn ($s, $o) => self::sumar([$m[$s], $m[$o]]), array_keys(self::SEDES), self::SEDES)));
+
+        return $r;
+    }
+
     // ------------------------------------------------------------------ apoyo
 
     private static function cero(): array
