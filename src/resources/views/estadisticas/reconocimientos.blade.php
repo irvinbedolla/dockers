@@ -111,7 +111,7 @@
     </div>
 
     @if ($r['enCurso'])
-        <div class="aviso"><b>Mes en curso:</b> la imagen lleva lo que va de {{ $r['mes'] }} (corte {{ $r['corte'] }}). Las cifras se actualizan cada 15 minutos hasta que termine el mes.</div>
+        <div class="aviso"><b>Mes en curso:</b> la imagen lleva lo que va de {{ $r['mes'] }} (corte {{ $r['corte'] }}). Los lugares son los mismos de la tabla de posiciones del Inicio y cambian conforme avanza el mes (se recalculan cada 15 minutos).</div>
     @endif
 
     <div class="marco">
@@ -120,7 +120,7 @@
 
             <div class="rec-titulo">El Centro de Conciliación Laboral del Estado de Michoacán de Ocampo <b>reconoce</b> y <b>felicita</b> a:</div>
 
-            <div class="rec-banda rec-banda--1">Los <b>Conciliadores</b> con mayor <b>tasa de efectividad</b><br>en el mes de <b>{{ $r['mes'] }}:</b></div>
+            <div class="rec-banda rec-banda--1">Los <b>Conciliadores</b> con más <b>{{ $r['criterio'] }}</b><br>en el mes de <b>{{ $r['mes'] }}:</b></div>
             <div class="rec-tres">
                 @forelse ($r['conciliadores'] as $c)
                     <div class="rec-persona">
@@ -132,7 +132,7 @@
                         <div class="rec-deleg">{{ $c['sede'] ? 'Delegación '.$c['sede'] : '' }}</div>
                     </div>
                 @empty
-                    <div class="rec-vacio">Todavía ningún conciliador tiene {{ $r['minimo'] }} audiencias resueltas este mes.</div>
+                    <div class="rec-vacio">Todavía no hay convenios en audiencia este mes.</div>
                 @endforelse
             </div>
 
@@ -183,18 +183,15 @@
     {{-- Por qué salió cada quien (no va en la imagen) --}}
     <div class="porque">
         <h2>¿Cómo se eligió? · {{ ucfirst($r['mes']) }} {{ $r['anio'] }}{{ $r['enCurso'] ? ' (hasta hoy)' : '' }}</h2>
-        <h3>Conciliadores: tasa de efectividad</h3>
-        <p>De las audiencias resueltas de cada conciliador (las que terminaron en convenio o en constancia de no conciliación), qué porcentaje terminó en convenio. Sólo compiten quienes tienen {{ $r['minimo'] }} audiencias resueltas o más en el mes; si empatan, gana quien logró más convenios.</p>
+        <h3>Conciliadores</h3>
+        <p>Se toman en vivo de la tabla de posiciones del Inicio, con el mismo orden y lugar (si dos empatan, comparten lugar y medalla), así que cambian conforme avanza el mes. Criterio de la tabla: {{ $r['criterioTexto'] }} La efectividad es sólo informativa: de cuántas audiencias resueltas terminaron en convenio.</p>
         @if ($r['conciliadores'] || $r['otros'])
             <table>
                 <tr><th>Lugar</th><th>Conciliador(a)</th><th>Sede</th><th class="n">Convenios</th><th class="n">Audiencias resueltas</th><th class="n">Efectividad</th></tr>
-                @foreach (array_merge($r['conciliadores'], $r['otros']) as $c)
-                    <tr class="{{ $c['lugar'] <= 3 ? 'gana' : '' }}"><td>{{ $c['lugar'] }}º</td><td>{{ $c['nombre'] }}</td><td>{{ $c['sede'] }}</td><td class="n">{{ $c['convenios'] }}</td><td class="n">{{ $c['resueltas'] }}</td><td class="n">{{ $pct($c['tasa']) }}</td></tr>
+                @foreach (array_merge($r['conciliadores'], $r['otros']) as $i => $c)
+                    <tr class="{{ $i < 3 ? 'gana' : '' }}"><td>{{ $c['lugar'] }}º</td><td>{{ $c['nombre'] }}</td><td>{{ $c['sede'] }}</td><td class="n">{{ $c['convenios'] }}</td><td class="n">{{ $c['resueltas'] }}</td><td class="n">{{ $pct($c['tasa']) }}</td></tr>
                 @endforeach
             </table>
-        @endif
-        @if ($r['pocas'])
-            <p><b>Con menos de {{ $r['minimo'] }} audiencias resueltas (no compiten este mes):</b> {{ collect($r['pocas'])->map(fn ($c) => $c['nombre'].' ('.$c['convenios'].' de '.$c['resueltas'].')')->implode(' · ') }}.</p>
         @endif
 
         <h3>Auxiliar de Conciliación</h3>
@@ -221,6 +218,25 @@
         <p style="margin-top: 12px;"><a href="{{ route('estadisticas.index') }}">← Volver al panel estadístico</a></p>
     </div>
 
+    <div class="vista" id="recVista" hidden>
+        <div class="vista-caja">
+            <p><b>Tu imagen está lista.</b> Si no se descargó sola, usa el botón o da clic derecho sobre la imagen → «Guardar imagen como…».</p>
+            <img id="recVistaImg" alt="Reconocimientos del mes">
+            <div class="vista-botones">
+                <a id="recVistaLink" class="vista-btn" download>Descargar PNG</a>
+                <button type="button" id="recVistaCerrar" class="vista-btn vista-btn--sec">Cerrar</button>
+            </div>
+        </div>
+    </div>
+    <style>
+        .vista { position: fixed; inset: 0; z-index: 20; background: rgba(30, 40, 41, .72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .vista[hidden] { display: none; }
+        .vista-caja { background: #fff; border-radius: 14px; padding: 16px; max-width: 560px; width: 100%; max-height: 100%; overflow: auto; text-align: center; font-size: 13.5px; }
+        .vista-caja img { width: 100%; height: auto; border: 1px solid #DDE4E4; border-radius: 6px; margin: 8px 0 12px; }
+        .vista-botones { display: flex; gap: 10px; justify-content: center; }
+        .vista-btn { border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 700; cursor: pointer; background: #CEA845; color: #2E3C3D; text-decoration: none; }
+        .vista-btn--sec { background: #E3E8E8; }
+    </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script>
     (function () {
@@ -229,25 +245,50 @@
         var hoja = document.getElementById('recImagen');
         var nombre = {!! json_encode('reconocimientos_'.$r['mes'].'_'.$r['anio'].'.png') !!};
         var art = document.getElementById('recArticulo');
+        var vista = document.getElementById('recVista');
+        var url = null;
         if (art) { art.addEventListener('change', function () { document.getElementById('recArt').textContent = art.value; }); }
+        document.getElementById('recVistaCerrar').addEventListener('click', function () { vista.hidden = true; });
 
+        // Si cdnjs no responde, se intenta con jsdelivr.
+        function cargarGenerador() {
+            if (typeof html2canvas !== 'undefined') { return Promise.resolve(); }
+            return new Promise(function (ok, mal) {
+                var s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+                s.onload = ok;
+                s.onerror = function () { mal(new Error('no se pudo cargar el generador de imágenes (html2canvas)')); };
+                document.head.appendChild(s);
+            });
+        }
         function listo() { boton.disabled = false; estado.textContent = 'Lista para descargar'; }
+        function aBlob(lienzo) {
+            return new Promise(function (ok) {
+                if (lienzo.toBlob) { lienzo.toBlob(function (b) { ok(b); }, 'image/png'); } else { ok(null); }
+            });
+        }
         function descargar() {
-            if (typeof html2canvas === 'undefined') { estado.textContent = 'No se pudo cargar el generador de imágenes.'; return; }
             boton.disabled = true;
             estado.textContent = 'Generando la imagen…';
-            html2canvas(hoja, { scale: 1, width: 1080, height: 1100, backgroundColor: '#ffffff', useCORS: true }).then(function (lienzo) {
-                lienzo.toBlob(function (blob) {
-                    var a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
+            window.scrollTo(0, 0);
+            cargarGenerador().then(function () {
+                return html2canvas(hoja, { scale: 1, width: 1080, height: 1100, backgroundColor: '#ffffff', useCORS: true, scrollX: 0, scrollY: 0, logging: false });
+            }).then(function (lienzo) {
+                return aBlob(lienzo).then(function (blob) {
+                    if (url) { URL.revokeObjectURL(url); }
+                    url = blob ? URL.createObjectURL(blob) : lienzo.toDataURL('image/png');
+                    var a = document.getElementById('recVistaLink');
+                    a.href = url;
                     a.download = nombre;
-                    document.body.appendChild(a);
-                    a.click();
-                    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-                    estado.textContent = 'Listo: se descargó ' + nombre;
-                    boton.disabled = false;
-                }, 'image/png');
-            }).catch(function () { estado.textContent = 'No se pudo generar la imagen.'; boton.disabled = false; });
+                    document.getElementById('recVistaImg').src = url;
+                    vista.hidden = false;
+                    try { a.click(); } catch (e) { /* queda el botón de la ventana */ }
+                    estado.textContent = 'Lista: ' + nombre;
+                });
+            }).catch(function (e) {
+                estado.textContent = 'No se pudo generar la imagen: ' + (e && e.message ? e.message : e);
+                if (window.console) { console.error('Reconocimientos:', e); }
+            }).then(function () { boton.disabled = false; });
         }
         boton.addEventListener('click', descargar);
         // Espera a la tipografía y a las fotos antes de permitir la descarga.
