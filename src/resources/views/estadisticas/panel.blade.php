@@ -384,6 +384,7 @@
             {{-- Antes iban en el Inicio de todos los roles. --}}
             <h3 class="tn-titulo-seccion es-seccion">Cifras del mes</h3>
             @include('inicio._tarjetas')
+            @include('estadisticas._reconocimientos_tarjeta')
 
             {{-- ===================== Mapa y gráficas ===================== --}}
             <h3 class="tn-titulo-seccion es-seccion">Sedes · totales acumulados</h3>
