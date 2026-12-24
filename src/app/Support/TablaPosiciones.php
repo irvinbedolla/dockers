@@ -109,6 +109,17 @@ class TablaPosiciones
         Cache::forget('inicio.tabla_posiciones.v5.'.Carbon::now()->format('Y-m'));
     }
 
+    /** La tabla de cualquier mes (reconocimientos del mes): el en curso se recalcula cada 15 min; los pasados, una vez al día. */
+    public static function delMes(Carbon $inicio): array
+    {
+        $inicio = $inicio->copy()->startOfMonth();
+        if ($inicio->isSameMonth(Carbon::now())) {
+            return self::resumen();
+        }
+
+        return Cache::remember('inicio.tabla_posiciones.v5.'.$inicio->format('Y-m'), now()->addDay(), fn () => self::calcular($inicio));
+    }
+
     private static function calcular(Carbon $inicio): array
     {
         $desde = $inicio->toDateString();

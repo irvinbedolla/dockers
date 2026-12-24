@@ -13,13 +13,13 @@
                         <td style="width: 36px; vertical-align: top;"><div class="ra-medalla" style="background: {{ $fondo }}; color: {{ $color }}; border: 2px solid {{ $color }};">{{ $c['lugar'] }}º</div></td>
                         <td style="vertical-align: top;">
                             <div class="ra-nombre">{{ $c['nombre'] }}</div>
-                            <div class="ra-meta">{{ $c['sede'] }} · {{ $c['n'] }} respuestas</div>
+                            <div class="ra-meta">{{ $c['sede'] }} · lo calificaron {{ $c['n'] }} personas</div>
                         </td>
-                        <td class="ra-punt" style="color: {{ $tono($c['puntaje']) }};">{{ $c['puntaje'] }}<small>de 100</small></td>
+                        <td class="ra-punt" style="color: {{ $tono($c['puntaje']) }};">{{ $c['puntaje'] }}<small>calificación de 100</small></td>
                     </tr>
                 </table>
                 <table class="ra-met">
-                    @foreach (['trato' => 'Trato', 'parejo' => 'Parejo', 'derechos' => 'Derechos', 'sinPresion' => 'Sin presión'] as $k => $et)
+                    @foreach (['trato' => 'Trato', 'parejo' => 'Imparcial', 'derechos' => 'Explicó derechos', 'sinPresion' => 'Firmó sin presión'] as $k => $et)
                         <tr><td class="e">{{ $et }}</td><td>{!! $barra($c['m'][$k]) !!}</td><td class="v">{{ $c['m'][$k] === null ? '—' : (int) round($c['m'][$k]) }}</td></tr>
                     @endforeach
                 </table>

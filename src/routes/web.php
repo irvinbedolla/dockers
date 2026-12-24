@@ -300,6 +300,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('role:Super Usuario|Estadistica|Directivo');
     Route::get('/estadisticas/turnos/descargar',        [EstadisticasController::class, 'turnosDescargar'])->name('estadisticas.turnos.descargar')
         ->middleware('role:Super Usuario|Estadistica|Directivo');
+    // Reconocimientos del mes: imagen descargable (App\Support\Reconocimientos).
+    Route::get('/estadisticas/reconocimientos',          [EstadisticasController::class, 'reconocimientos'])->name('estadisticas.reconocimientos')
+        ->middleware('role:Super Usuario|Estadistica|Directivo');
     // Informe de citas en PowerPoint (App\Support\InformeCitas).
     Route::get('/estadisticas/turnos/presentacion',     [EstadisticasController::class, 'turnosPresentacion'])->name('estadisticas.turnos.presentacion')
         ->middleware('role:Super Usuario|Estadistica|Directivo');

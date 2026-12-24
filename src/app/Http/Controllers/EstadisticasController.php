@@ -61,6 +61,8 @@ class EstadisticasController extends Controller
             'convenios'        => ConveniosPagados::porSede(),
             'conveniosMes'     => ConveniosDelMes::resumen(),
             'tasaConciliacion' => TasaConciliacion::resumen(),
+            // Reconocimientos del mes (imagen descargable): conciliadores, auxiliar y sede.
+            'reconocimientos'  => rescue(fn () => \App\Support\Reconocimientos::armar(now()), null),
             // Tarjeta de casos de excepción: cifras del mes.
             'excepcionesMes' => EstadisticasExcepcion::resumen(
                 EstadisticasExcepcion::rango(now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()), null
@@ -221,6 +223,24 @@ class EstadisticasController extends Controller
 
         return view('estadisticas.turnos.index', EstadisticasTurnos::armar($f, $request->user()->name)
             + ['ag' => \App\Support\AgendadoresCitas::armar($f), 'det' => \App\Support\EstadisticasTurnosDetalle::armar($f)]);
+    }
+
+    /**
+     * Reconocimientos del mes (App\Support\Reconocimientos): imagen con los
+     * conciliadores de mayor efectividad, el auxiliar y la sede del mes, lista
+     * para descargar en cualquier momento del mes (lleva lo que va del mes).
+     */
+    public function reconocimientos(Request $request)
+    {
+        $mes = $request->query('mes');
+        $inicio = is_string($mes) && preg_match('/^\d{4}-\d{2}$/', $mes)
+            ? Carbon::createFromFormat('Y-m-d', $mes.'-01')->startOfDay()
+            : now()->startOfMonth();
+        if ($inicio->gt(now()) || $inicio->lt(now()->startOfMonth()->subMonths(12))) {
+            $inicio = now()->startOfMonth();
+        }
+
+        return view('estadisticas.reconocimientos', ['r' => \App\Support\Reconocimientos::armar($inicio)]);
     }
 
     /**
