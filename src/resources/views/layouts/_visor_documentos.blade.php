@@ -34,9 +34,10 @@
         padding: calc(env(safe-area-inset-top, 0px) + .4rem) calc(env(safe-area-inset-right, 0px) + .5rem) .4rem calc(env(safe-area-inset-left, 0px) + .5rem);
         background: #496163; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
     }
-    .visor-doc__titulo { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-    .visor-doc__btn { display: inline-flex; align-items: center; gap: .35rem; min-width: 44px; min-height: 44px; padding: 0 .6rem; border: 0; border-radius: .5rem; background: transparent; color: #fff; font-size: 1.15rem; }
-    .visor-doc__btn span { font-size: .9rem; font-weight: 600; }
+    .visor-doc__titulo { flex: 1 1 0; min-width: 0; padding: 0 .25rem; font-weight: 600; font-size: .85rem; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: break-word; }
+    .visor-doc__btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .35rem; min-width: 44px; min-height: 44px; padding: 0 .6rem; border: 0; border-radius: .5rem; background: transparent; color: #fff; font-size: 1.15rem; }
+    .visor-doc__btn span { font-size: .9rem; font-weight: 600; white-space: nowrap; }
+    @media (max-width: 360px) { .visor-doc__cerrar span { display: none; } }
     .visor-doc__btn:active { background: rgba(255, 255, 255, .18); }
     .visor-doc__btn[hidden] { display: none; }
     .visor-doc__cerrar { background: rgba(255, 255, 255, .14); }
