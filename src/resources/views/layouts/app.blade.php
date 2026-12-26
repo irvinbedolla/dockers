@@ -753,6 +753,8 @@
     @endauth
     {{-- Barra "cargando" al cambiar de página. --}}
     @include('layouts._carga_pagina')
+    {{-- En modo app (pantalla de inicio del celular) los PDF se ven encima, con botón Cerrar. --}}
+    @include('layouts._visor_documentos')
     @stack('body_end')
 
 </body>
