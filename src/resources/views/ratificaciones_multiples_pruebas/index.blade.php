@@ -28,6 +28,14 @@
             Los documentos salen marcados como <b>SIMULACIÓN</b> y puedes borrar las pruebas cuando quieras.
         </div>
 
+        <div class="tn-tarjeta mb-3 d-flex flex-wrap gap-3 align-items-center justify-content-between">
+            <div style="font-size:13px; flex: 1; min-width: 260px;">
+                <b>Probar como empresa:</b> llena el formulario público <b>/ratificacion-multiple</b> tal cual lo verá la empresa.
+                Con tu sesión entra en modo prueba: no pide la constancia de situación fiscal, no agenda ni manda correo y la prueba aparece aquí.
+            </div>
+            <a class="btn btn-outline-primary" href="{{ $enLinea }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir /ratificacion-multiple en modo prueba</a>
+        </div>
+
         @if ($errors->any())
             <div class="rmp-error mb-3">
                 <b><i class="bi bi-exclamation-triangle"></i> No se pudo cargar el archivo:</b>
@@ -42,7 +50,7 @@
                 <div class="rmp-ancho">
                     <label class="rmp-etq" for="rmpExcel">Excel de ratificación múltiple (.xlsx)</label>
                     <input type="file" class="form-control" id="rmpExcel" name="excel" accept=".xlsx" required>
-                    <span class="small" style="color: var(--tn-tenue);">El mismo formato que descargan las empresas en <a href="{{ route('ratificacion_multiple.formato') }}">/ratificacion-multiple</a>.</span>
+                    <span class="small" style="color: var(--tn-tenue);">El mismo formato que descargan las empresas en <a href="{{ \App\Http\Controllers\RatificacionMultipleController::urlFormato() }}">/ratificacion-multiple</a>.</span>
                 </div>
                 <div>
                     <label class="rmp-etq" for="rmpSede">Delegación</label>

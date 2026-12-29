@@ -24,11 +24,12 @@ use Illuminate\Validation\Rule;
  */
 class RatificacionMultiplePruebasController extends Controller
 {
-    private const CARPETA = 'ratificaciones_multiples_pruebas';
+    public const CARPETA = 'ratificaciones_multiples_pruebas';
 
     public function index()
     {
         return view('ratificaciones_multiples_pruebas.index', [
+            'enLinea'       => route('ratificacion_multiple', ['prueba' => 1]),
             'pruebas'       => RatificacionMultiplePrueba::with('usuario:id,name')->latest('id')->get(),
             'sedes'         => array_keys(FolioCita::SEDES),
             'conciliadores' => $this->conciliadores(),
@@ -61,34 +62,18 @@ class RatificacionMultiplePruebasController extends Controller
         }
 
         $conciliador = ! empty($datos['conciliador_id']) ? User::select('id', 'name')->find($datos['conciliador_id']) : null;
-        $prueba = DB::transaction(function () use ($datos, $leido, $archivo, $ruta, $conciliador) {
-            $prueba = RatificacionMultiplePrueba::create([
-                'user_id'            => auth()->id(),
-                'delegacion'         => $datos['delegacion'],
-                'fecha_audiencia'    => $datos['fecha'],
-                'hora_inicio'        => $datos['hora'].':00',
-                'minutos'            => $datos['minutos'],
-                'conciliador_id'     => $conciliador?->id,
-                'conciliador_nombre' => $conciliador?->name,
-                'poder_folio'        => $datos['poder_folio'] ?? null,
-                'empresa'            => mb_substr($leido['encabezado']['empresa'] ?? '', 0, 255) ?: null,
-                'encabezado'         => $leido['encabezado'],
-                'errores'            => $leido['errores'],
-                'archivo'            => $ruta,
-                'archivo_nombre'     => mb_substr($archivo->getClientOriginalName(), 0, 255),
-                'trabajadores'       => count($leido['trabajadores']),
-                'monto_total'        => array_sum(array_column($leido['trabajadores'], 'neto')),
-            ]);
-            foreach ($leido['trabajadores'] as $t) {
-                $prueba->renglones()->create([
-                    'numero'          => $t['numero'],
-                    'nombre_completo' => mb_substr($t['nombre_completo'] ?: 'SIN NOMBRE', 0, 255),
-                    'datos'           => $t,
-                ]);
-            }
-
-            return $prueba;
-        });
+        $prueba = RatificacionMultiplePrueba::desdeLeido($leido, [
+            'user_id'            => auth()->id(),
+            'delegacion'         => $datos['delegacion'],
+            'fecha'              => $datos['fecha'],
+            'hora'               => $datos['hora'],
+            'minutos'            => $datos['minutos'],
+            'conciliador_id'     => $conciliador?->id,
+            'conciliador_nombre' => $conciliador?->name,
+            'poder_folio'        => $datos['poder_folio'] ?? null,
+            'archivo'            => $ruta,
+            'archivo_nombre'     => $archivo->getClientOriginalName(),
+        ]);
 
         return redirect()->route('rm_pruebas.ver', $prueba);
     }

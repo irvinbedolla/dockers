@@ -12,6 +12,13 @@
         <p>Para {{ $minimo }} o más trabajadores del mismo patrón: una sola solicitud con la relación de trabajadores en Excel. Cada trabajador tiene su cita, su convenio y su acta.</p>
     </div>
     <div class="p-4">
+        @if (! empty($prueba))
+            <div class="alert alert-danger d-flex gap-2 align-items-start" style="font-size:14px;">
+                <i class="bi bi-cone-striped fs-5"></i>
+                <div><b>MODO PRUEBA</b> (sólo Super Usuario). Al confirmar no se agenda ni se manda correo: se guarda como prueba en
+                <a href="{{ route('rm_pruebas.index') }}">Trámites › Ratificaciones Múltiples</a>.</div>
+            </div>
+        @endif
         @if ($errors->any())
             <div class="alert alert-danger">
                 <b>Revisa lo siguiente:</b>
@@ -25,7 +32,7 @@
                 <b>Antes de empezar</b>
                 <ol class="mb-0 ps-3">
                     <li>Necesitas tu <b>folio de representación patronal</b>. Si no lo tienes, primero <a href="{{ route('poder-crear') }}" target="_blank" rel="noopener">registra tu poder</a>.</li>
-                    <li>Descarga el <a href="{{ route('ratificacion_multiple.formato') }}"><b>formato para ratificaciones múltiples</b></a> y llena un renglón por trabajador (el renglón 13 es el ejemplo).</li>
+                    <li>Descarga el <a href="{{ \App\Http\Controllers\RatificacionMultipleController::urlFormato() }}"><b>formato para ratificaciones múltiples</b></a> y llena un renglón por trabajador (el renglón 13 es el ejemplo).</li>
                     <li>El sistema revisa el archivo antes de agendar: si algún monto queda por debajo del mínimo legal, te lo indica para que lo corrijas.</li>
                 </ol>
             </div>
@@ -33,6 +40,7 @@
 
         <form method="POST" action="{{ route('ratificacion_multiple.revisar') }}" enctype="multipart/form-data" id="rmForm" novalidate>
             @csrf
+            @if ($prueba)<input type="hidden" name="prueba" value="1">@endif
 
             <fieldset class="rm-seccion">
                 <legend>I y II. Parte patronal y representante legal</legend>
@@ -99,7 +107,7 @@
                         <input type="file" id="rmArchivo" name="archivo" class="form-control" accept=".xlsx" required>
                     </div>
                     <div class="col-md-5">
-                        <a class="btn btn-outline-secondary w-100" href="{{ route('ratificacion_multiple.formato') }}"><i class="bi bi-file-earmark-excel me-1"></i> Descargar el formato</a>
+                        <a class="btn btn-outline-secondary w-100" href="{{ \App\Http\Controllers\RatificacionMultipleController::urlFormato() }}"><i class="bi bi-file-earmark-excel me-1"></i> Descargar el formato</a>
                     </div>
                 </div>
                 <div class="form-text mb-2">Sube el formato sin cambiar su acomodo. Lo revisamos antes de agendar y te decimos qué corregir, renglón por renglón.</div>
@@ -107,6 +115,9 @@
 
             <fieldset class="rm-seccion">
                 <legend>V. Documentación anexa</legend>
+                @if ($prueba)
+                    <p class="rm-ayuda mb-2"><i class="bi bi-cone-striped me-1"></i> En modo prueba no se pide la constancia de situación fiscal.</p>
+                @else
                 <p class="rm-ayuda mb-2"><i class="bi bi-check2-circle me-1"></i> La identificación oficial del representante y el documento que acredita su personalidad se toman de tu folio de representación.</p>
                 <div class="row g-3">
                     <div class="col-md-7">
@@ -114,6 +125,7 @@
                         <input type="file" id="rmConstancia" name="constancia" class="form-control" accept="application/pdf">
                     </div>
                 </div>
+                @endif
                 <div class="mb-2"></div>
             </fieldset>
 

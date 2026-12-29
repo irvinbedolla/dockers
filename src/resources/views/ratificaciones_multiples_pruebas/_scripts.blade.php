@@ -18,6 +18,9 @@
             if (r.isConfirmed) { f.dataset.confirmado = '1'; f.submit(); }
         });
     });
+    @if (session('aviso'))
+        Swal.fire({ icon: 'success', title: 'Prueba guardada', text: @json(session('aviso')), confirmButtonColor: '#496163', confirmButtonText: 'Aceptar' });
+    @endif
     @if (session('borrado'))
         Swal.fire({ icon: 'success', title: 'Listo', text: @json(session('borrado')), confirmButtonColor: '#496163', confirmButtonText: 'Aceptar', timer: 3000 });
     @endif

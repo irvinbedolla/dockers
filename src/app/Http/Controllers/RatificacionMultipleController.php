@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Mail\RatificacionMultipleMail;
+use App\Http\Controllers\RatificacionMultiplePruebasController;
 use App\Models\RatificacionLote;
+use App\Models\RatificacionMultiplePrueba;
 use App\Models\Recepcion;
 use App\Support\AgendaRatificacionMultiple;
 use App\Support\CitaPatronal;
@@ -32,6 +34,12 @@ use Illuminate\Validation\Rule;
  *   exito() / acuse()  la confirmación y el acuse en PDF (liga firmada).
  *
  * Entre revisar y confirmar, la solicitud y el archivo quedan en la sesión.
+ *
+ * Modo prueba (?prueba=1, sólo con sesión de Super Usuario): el mismo
+ * formulario y la misma revisión, pero al confirmar NO agenda ni manda
+ * correo: guarda una prueba en Trámites > Ratificaciones Múltiples
+ * (tablas ratificaciones_multiples_pruebas*). No pide la constancia de
+ * situación fiscal y deja seguir aunque el Excel traiga observaciones.
  */
 class RatificacionMultipleController extends Controller
 {
@@ -49,27 +57,48 @@ class RatificacionMultipleController extends Controller
     /** El formato vacío que se descarga desde la página. */
     public const FORMATO = 'assets/formatos/Formato_ratificaciones_multiples.xlsx';
 
-    public function formulario()
+    /** ¿Quien está en sesión puede usar el modo prueba? */
+    public static function puedeProbar(): bool
     {
-        if (! config('app.citas_en_linea')) {
+        return (bool) auth()->user()?->hasRole('Super Usuario');
+    }
+
+    public function formulario(Request $request)
+    {
+        $prueba = $request->boolean('prueba') && self::puedeProbar();
+        if (! $prueba && ! config('app.citas_en_linea')) {
             return redirect()->route('citas.fuera_servicio');
         }
 
         return view('ratificacion_multiple.formulario', [
+            'prueba'  => $prueba,
             'sedes'   => array_keys(FolioCita::SEDES),
             'motivos' => RatificacionLote::MOTIVOS,
             'minimo'  => RatificacionMultiple::MINIMO_TRABAJADORES,
         ]);
     }
 
+    /** Liga de descarga con la versión del archivo: al cambiar el formato cambia la liga (y ninguna caché sirve el viejo). */
+    public static function urlFormato(): string
+    {
+        return route('ratificacion_multiple.formato', ['v' => @filemtime(public_path(self::FORMATO)) ?: 1]);
+    }
+
     public function formato()
     {
-        return response()->download(public_path(self::FORMATO), 'Formato para ratificaciones múltiples.xlsx');
+        // Sin caché (ni del navegador ni de CloudFront): cuando se cambia el
+        // formato, todos deben bajar el nuevo de inmediato.
+        return response()->download(public_path(self::FORMATO), 'Formato para ratificaciones múltiples.xlsx', [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'        => 'no-cache',
+            'Expires'       => '0',
+        ]);
     }
 
     public function revisar(Request $request)
     {
-        if (! config('app.citas_en_linea')) {
+        $prueba = $request->boolean('prueba') && self::puedeProbar();
+        if (! $prueba && ! config('app.citas_en_linea')) {
             return redirect()->route('citas.fuera_servicio');
         }
 
@@ -102,7 +131,7 @@ class RatificacionMultipleController extends Controller
         ]);
 
         // Lista negra de correos (Administración → Módulos).
-        if (\App\Support\LimiteCitas::enListaNegra($datos['correo'])) {
+        if (! $prueba && \App\Support\LimiteCitas::enListaNegra($datos['correo'])) {
             return back()->withInput()->withErrors(['correo' => \App\Support\LimiteCitas::MENSAJE_NEGRA]);
         }
 
@@ -114,7 +143,7 @@ class RatificacionMultipleController extends Controller
         // El archivo se guarda aparte (no público) mientras se revisa.
         $token = (string) Str::uuid();
         $excel = $request->file('archivo')->storeAs(self::CARPETA.'/pendientes', $token.'.xlsx', 'local');
-        $constancia = $request->hasFile('constancia')
+        $constancia = ! $prueba && $request->hasFile('constancia')
             ? $request->file('constancia')->storeAs(self::CARPETA.'/pendientes', $token.'-constancia.pdf', 'local')
             : null;
 
@@ -132,8 +161,12 @@ class RatificacionMultipleController extends Controller
         $alcanza = $agenda && count($agenda['citas']) >= $n;
 
         unset($datos['archivo'], $datos['constancia'], $datos['correo_confirmation']);
-        if ($valido && $alcanza) {
+        // En prueba se deja seguir aunque haya observaciones (para ver los documentos).
+        if (($valido && $alcanza) || ($prueba && $n > 0)) {
+            $primera = $agenda['citas'][0] ?? null;
             session([self::SESION => [
+                'prueba'     => $prueba,
+                'primera'    => $primera ? ['fecha' => (string) $primera['fecha'], 'hora' => (string) $primera['hora']] : null,
                 'token'      => $token,
                 'datos'      => $datos,
                 'excel'      => $excel,
@@ -154,6 +187,7 @@ class RatificacionMultipleController extends Controller
             'alcanza' => $alcanza,
             'token'   => $token,
             'motivos' => RatificacionLote::MOTIVOS,
+            'prueba'  => $prueba,
         ]);
     }
 
@@ -165,6 +199,9 @@ class RatificacionMultipleController extends Controller
         }
 
         $datos = $pendiente['datos'];
+        if (! empty($pendiente['prueba'])) {
+            return $this->guardarPrueba($pendiente);
+        }
         [$poder, $error] = CitaPatronal::poderElegible($datos['poder_folio']);
         if ($error) {
             return redirect()->route('ratificacion_multiple')->with('error', $error);
@@ -216,6 +253,40 @@ class RatificacionMultipleController extends Controller
         }
 
         return redirect()->route('ratificacion_multiple.exito')->with('lote', $lote->id);
+    }
+
+    /**
+     * Modo prueba: en lugar de agendar, guarda la solicitud como prueba de
+     * Trámites > Ratificaciones Múltiples. No crea lote, citas ni correo.
+     */
+    private function guardarPrueba(array $pendiente)
+    {
+        abort_unless(self::puedeProbar(), 403);
+
+        $datos = $pendiente['datos'];
+        $leido = RatificacionMultiple::leer(Storage::disk('local')->path($pendiente['excel']), (string) $datos['poder_folio']);
+        $archivo = RatificacionMultiplePruebasController::CARPETA.'/'.$pendiente['token'].'.xlsx';
+        Storage::disk('local')->move($pendiente['excel'], $archivo);
+
+        $poder = \App\Models\Poder::find((int) $datos['poder_folio']);
+        $empresa = $poder ? trim(implode(' ', array_filter([$poder->nombres_patronal, $poder->primer_apellido_patronal, $poder->segundo_apellido_patronal]))) : null;
+        $primera = $pendiente['primera'] ?? null;
+
+        $prueba = RatificacionMultiplePrueba::desdeLeido($leido, [
+            'user_id'        => auth()->id(),
+            'delegacion'     => $datos['delegacion'],
+            'fecha'          => $primera['fecha'] ?? $datos['fecha_propuesta'],
+            'hora'           => $primera['hora'] ?? '09:00',
+            'minutos'        => RatificacionMultiple::MINUTOS_CITA,
+            'poder_folio'    => $datos['poder_folio'],
+            'empresa'        => $leido['encabezado']['empresa'] ?: $empresa,
+            'archivo'        => $archivo,
+            'archivo_nombre' => $pendiente['nombre'],
+        ]);
+        session()->forget(self::SESION);
+
+        return redirect()->route('rm_pruebas.ver', $prueba)
+            ->with('aviso', 'Se guardó como prueba desde /ratificacion-multiple. No se agendó nada ni se envió correo.');
     }
 
     public function exito()
