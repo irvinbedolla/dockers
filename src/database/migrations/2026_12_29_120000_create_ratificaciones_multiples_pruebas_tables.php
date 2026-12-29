@@ -13,6 +13,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Si un intento anterior falló a medias (la migración no quedó registrada),
+        // pudieron quedar estas tablas vacías: se quitan para crearlas bien.
+        Schema::dropIfExists('ratificaciones_multiples_pruebas_trabajadores');
+        Schema::dropIfExists('ratificaciones_multiples_pruebas');
+
         Schema::create('ratificaciones_multiples_pruebas', function (Blueprint $table) {
             $table->bigIncrements('id');
             $table->unsignedBigInteger('user_id')->nullable();
@@ -42,8 +47,9 @@ return new class extends Migration
             $table->json('datos');                                  // el renglón leído (conceptos, mínimos, errores, avisos)
             $table->timestamps();
 
-            $table->foreign('prueba_id')->references('id')->on('ratificaciones_multiples_pruebas')->cascadeOnDelete();
-            $table->index(['prueba_id', 'numero']);
+            // Nombres cortos a mano: MySQL no acepta identificadores de más de 64 caracteres.
+            $table->foreign('prueba_id', 'rm_pruebas_trab_prueba_fk')->references('id')->on('ratificaciones_multiples_pruebas')->cascadeOnDelete();
+            $table->index(['prueba_id', 'numero'], 'rm_pruebas_trab_prueba_numero_idx');
         });
     }
 
