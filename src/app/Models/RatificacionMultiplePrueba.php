@@ -17,13 +17,14 @@ class RatificacionMultiplePrueba extends Model
 
     protected $fillable = [
         'user_id', 'delegacion', 'fecha_audiencia', 'hora_inicio', 'minutos', 'conciliador_id', 'conciliador_nombre',
-        'poder_folio', 'empresa', 'encabezado', 'errores', 'archivo', 'archivo_nombre', 'trabajadores', 'monto_total',
+        'poder_folio', 'empresa', 'encabezado', 'errores', 'archivo', 'archivo_nombre', 'trabajadores', 'monto_total', 'solicitud',
     ];
 
     protected $casts = [
         'fecha_audiencia' => 'date',
         'encabezado' => 'array',
         'errores' => 'array',
+        'solicitud' => 'array',
         'monto_total' => 'decimal:2',
     ];
 
@@ -42,7 +43,7 @@ class RatificacionMultiplePrueba extends Model
      * La usan Trámites (subida directa) y /ratificacion-multiple en modo prueba.
      *
      * @param array $o user_id, delegacion, fecha (Y-m-d), hora (H:i), minutos, conciliador_id,
-     *                 conciliador_nombre, poder_folio, archivo, archivo_nombre
+     *                 conciliador_nombre, poder_folio, archivo, archivo_nombre, solicitud (datos del formulario)
      */
     public static function desdeLeido(array $leido, array $o): self
     {
@@ -63,6 +64,7 @@ class RatificacionMultiplePrueba extends Model
                 'archivo_nombre'     => mb_substr($o['archivo_nombre'], 0, 255),
                 'trabajadores'       => count($leido['trabajadores']),
                 'monto_total'        => array_sum(array_column($leido['trabajadores'], 'neto')),
+                'solicitud'          => $o['solicitud'] ?? null,
             ]);
             foreach ($leido['trabajadores'] as $t) {
                 $prueba->renglones()->create([
