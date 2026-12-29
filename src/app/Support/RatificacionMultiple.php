@@ -67,7 +67,10 @@ class RatificacionMultiple
 
         $datos = $libro->getSheetByName(self::HOJA_DATOS) ?? $libro->getSheet(0);
         $otras = $libro->getSheetByName(self::HOJA_OTRAS);
-        if (! str_contains(mb_strtoupper((string) $datos->getCell('A5')->getValue()), 'RATIFICACI')) {
+        // El título va en D3 (formato actual) o en A5 (formato anterior, que
+        // algunas empresas aún tienen descargado: las columnas son las mismas).
+        $titulo = mb_strtoupper((string) $datos->getCell('D3')->getValue().' '.(string) $datos->getCell('A5')->getValue());
+        if (! str_contains($titulo, 'RATIFICACI')) {
             $resultado['errores'][] = 'El archivo no es el "Formato para ratificaciones múltiples". Descárgalo de nuevo y llénalo sin cambiar su acomodo.';
 
             return $resultado;
@@ -98,7 +101,7 @@ class RatificacionMultiple
             $resultado['errores'][] = 'Falta el folio de representación patronal (celda E10).';
         }
 
-        $otrasPorNumero = $otras ? self::otrasPrestaciones($otras) : [];
+        $otrasPorNumero = $otras ? self::otrasPrestaciones($otras, $datos) : [];
 
         for ($r = self::PRIMER_RENGLON; $r < self::PRIMER_RENGLON + self::MAXIMO_TRABAJADORES + 1; $r++) {
             $no = $datos->getCell("A$r")->getValue();
@@ -326,12 +329,22 @@ class RatificacionMultiple
 
     // ------------------------------------------------------------------ apoyo
 
-    /** Hoja 2: No. => [[tipo, monto], ...] (sólo los pares con monto). */
-    private static function otrasPrestaciones(Worksheet $h): array
+    /**
+     * Hoja 2: No. => [[tipo, monto], ...] (sólo los pares con monto).
+     * En el formato actual la columna No. es una fórmula que copia la de la
+     * hoja 1; se toma su valor guardado y, si el archivo no lo trae, el No.
+     * del mismo renglón de la hoja 1.
+     */
+    private static function otrasPrestaciones(Worksheet $h, Worksheet $datos): array
     {
         $r = [];
         for ($fila = self::PRIMER_RENGLON; $fila <= $h->getHighestRow(); $fila++) {
-            $no = $h->getCell("A$fila")->getValue();
+            $celda = $h->getCell("A$fila");
+            $no = $celda->getValue();
+            if (is_string($no) && str_starts_with($no, '=')) {
+                $guardado = $celda->getOldCalculatedValue();
+                $no = is_numeric($guardado) || mb_strtoupper((string) $guardado) === 'EJEMPLO' ? $guardado : $datos->getCell("A$fila")->getValue();
+            }
             if (! is_numeric($no)) {
                 continue;
             }
