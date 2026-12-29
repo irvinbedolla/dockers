@@ -20,7 +20,10 @@
             <div class="rm-ayuda">
                 {{ $lote->empresa }}<br>{{ $lote->trabajadores }} trabajadores · {{ $lote->delegacion }} · Neto total {{ $mon($lote->monto_total) }}
             </div>
-            <a class="btn btn-rm ms-auto" href="{{ $acuse }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i> Descargar el acuse</a>
+            <div class="ms-auto d-flex flex-wrap gap-2">
+                <a class="btn btn-rm" href="{{ $solicitud }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-text me-1"></i> Descargar la solicitud</a>
+                <a class="btn btn-rm" href="{{ $acuse }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf me-1"></i> Descargar el acuse</a>
+            </div>
         </div>
 
         <div class="table-responsive">

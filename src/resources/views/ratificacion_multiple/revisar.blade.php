@@ -22,6 +22,13 @@
         <p>{{ $empresa }} · Folio de representación {{ $poder->idAbogado }} · {{ $datos['delegacion'] }} · {{ $motivos[$datos['motivo']] }}</p>
     </div>
     <div class="p-4">
+        @if (! empty($prueba))
+            <div class="alert alert-danger d-flex gap-2 align-items-start" style="font-size:14px;">
+                <i class="bi bi-cone-striped fs-5"></i>
+                <div><b>MODO PRUEBA</b> (sólo Super Usuario). Al confirmar no se agenda ni se manda correo: se guarda como prueba en
+                <a href="{{ route('rm_pruebas.index') }}">Trámites › Ratificaciones Múltiples</a>.</div>
+            </div>
+        @endif
         @if (! $valido)
             <div class="alert alert-danger">
                 <h2 class="fs-6 fw-bold mb-1"><i class="bi bi-x-octagon-fill me-1"></i> Tu formato tiene cosas por corregir</h2>
@@ -86,6 +93,18 @@
             </table>
         </div>
 
+        @if (! empty($prueba) && ! ($valido && $alcanza) && count($ts))
+            <form method="POST" action="{{ route('ratificacion_multiple.confirmar') }}" id="rmConfirmar" class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3"
+                  data-titulo="¿Guardar como prueba?" data-texto="El formato tiene observaciones; se guarda igual para ver los documentos. No se agenda nada.">
+                @csrf
+                <input type="hidden" name="token" value="{{ $token }}">
+                <span class="rm-ayuda">Modo prueba: puedes guardarlo aunque tenga observaciones.</span>
+                <button type="submit" class="btn btn-rm-oro">
+                    <span class="rm-boton-texto"><i class="bi bi-cone-striped me-1"></i> Guardar como prueba</span>
+                    <span class="rm-cargando"><span class="spinner-border spinner-border-sm me-1"></span> Guardando…</span>
+                </button>
+            </form>
+        @endif
         @if ($valido && $alcanza)
             <h2 class="fs-6 fw-bold mb-2" style="color: var(--rm-verde);"><i class="bi bi-calendar-week me-1"></i> Citas propuestas</h2>
             <p class="rm-ayuda">Cada trabajador tiene una cita de {{ RM::MINUTOS_CITA }} minutos. A la misma hora pueden ir hasta 3, con auxiliares distintos.</p>
@@ -104,19 +123,26 @@
                 @endforeach
             </div>
 
-            <form method="POST" action="{{ route('ratificacion_multiple.confirmar') }}" id="rmConfirmar" class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <form method="POST" action="{{ route('ratificacion_multiple.confirmar') }}" id="rmConfirmar" class="d-flex flex-wrap gap-2 justify-content-between align-items-center"
+                  @if (! empty($prueba)) data-titulo="¿Guardar como prueba?" data-texto="No se agenda ninguna cita ni se manda correo; se guarda en Trámites › Ratificaciones Múltiples." @endif>
                 @csrf
                 <input type="hidden" name="token" value="{{ $token }}">
                 <a href="{{ route('ratificacion_multiple') }}" class="btn btn-link px-0"><i class="bi bi-arrow-left"></i> Empezar de nuevo</a>
                 <button type="submit" class="btn btn-rm-oro btn-lg">
-                    <span class="rm-boton-texto"><i class="bi bi-calendar-check me-1"></i> Confirmar y agendar {{ count($ts) }} citas</span>
+                    <span class="rm-boton-texto">
+                        @if (! empty($prueba))
+                            <i class="bi bi-cone-striped me-1"></i> Guardar como prueba ({{ count($ts) }} trabajadores)
+                        @else
+                            <i class="bi bi-calendar-check me-1"></i> Confirmar y agendar {{ count($ts) }} citas
+                        @endif
+                    </span>
                     <span class="rm-cargando"><span class="spinner-border spinner-border-sm me-1"></span> Agendando…</span>
                 </button>
             </form>
         @else
             <div class="d-flex justify-content-between">
                 <a href="{{ route('ratificacion_multiple') }}" class="btn btn-rm"><i class="bi bi-arrow-repeat me-1"></i> Corregir y volver a subir</a>
-                <a href="{{ route('ratificacion_multiple.formato') }}" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-excel me-1"></i> Descargar el formato</a>
+                <a href="{{ \App\Http\Controllers\RatificacionMultipleController::urlFormato() }}" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-excel me-1"></i> Descargar el formato</a>
             </div>
         @endif
     </div>
@@ -133,9 +159,9 @@
         if (listo) return;
         e.preventDefault();
         Swal.fire({
-            icon: 'question', title: '¿Agendar las {{ count($ts) }} citas?',
-            text: 'Se registra la solicitud con su folio y te enviamos el acuse por correo.',
-            showCancelButton: true, confirmButtonText: 'Sí, agendar', cancelButtonText: 'Revisar otra vez',
+            icon: 'question', title: form.dataset.titulo || '¿Agendar las {{ count($ts) }} citas?',
+            text: form.dataset.texto || 'Se registra la solicitud con su folio y te enviamos el acuse por correo.',
+            showCancelButton: true, confirmButtonText: form.dataset.titulo ? 'Sí, guardar' : 'Sí, agendar', cancelButtonText: 'Revisar otra vez',
             confirmButtonColor: '#496163', reverseButtons: true
         }).then(function (r) {
             if (!r.isConfirmed) return;

@@ -23,6 +23,11 @@ use Illuminate\Support\Collection;
  * Lo que la ratificación real captura en ventanilla y el Excel no trae
  * (identificación del trabajador, horario, días de descanso) sale como
  * "[POR CAPTURAR]", para ver qué falta en el proceso final.
+ *
+ * asignar() simula el reparto: a cada trabajador, su cita con su
+ * ratificador(a) (la agenda real de la sede, sólo leída: los mismos módulos
+ * y horarios que usaría la solicitud en línea) y un(a) conciliador(a) al
+ * azar; los conciliadores son más mientras más trabajadores haya.
  */
 class RatificacionMultipleSimulacion
 {
@@ -33,6 +38,9 @@ class RatificacionMultipleSimulacion
     ];
 
     private const POR_CAPTURAR = '[POR CAPTURAR]';
+
+    /** Un(a) conciliador(a) por cada tantos trabajadores (y nunca menos que los que coinciden a la misma hora). */
+    public const TRABAJADORES_POR_CONCILIADOR = 5;
 
     /** Delegado de la sede (sólo lectura, como lo busca el convenio real). */
     private const DELEGADOS_ESPECIALES = ['Zitácuaro' => 11, 'Lázaro Cárdenas' => 43, 'Sahuayo' => 26];
@@ -61,7 +69,7 @@ class RatificacionMultipleSimulacion
             'constancia' => view('PDF/ConstanciaCumplimiento', $d['constancia'])->render(),
         };
 
-        return self::pdf($html, 'a4');
+        return self::conMarca($html, 'a4');
     }
 
     /** Los tres documentos de un trabajador, en un solo PDF. */
@@ -74,6 +82,7 @@ class RatificacionMultipleSimulacion
     public static function acuse(RatificacionMultiplePrueba $prueba): string
     {
         $prueba->loadMissing('renglones');
+        $sol = $prueba->solicitud ?? [];
         $lote = new RatificacionLote();
         $lote->forceFill([
             'folio'                   => $prueba->folio,
@@ -82,15 +91,15 @@ class RatificacionMultipleSimulacion
             'empresa'                 => $prueba->empresa,
             'domicilio'               => $prueba->encabezado['domicilio'] ?? null,
             'archivo_nombre'          => $prueba->archivo_nombre,
-            'correo'                  => 'correo@empresa (simulado)',
-            'telefono'                => '—',
-            'solicitante'             => 'SOLICITANTE DE PRUEBA',
-            'motivo'                  => 'terminacion',
-            'fecha_propuesta'         => $prueba->fecha_audiencia,
+            'correo'                  => $sol['correo'] ?? 'correo@empresa (simulado)',
+            'telefono'                => $sol['telefono'] ?? '—',
+            'solicitante'             => $sol['solicitante'] ?? 'SOLICITANTE DE PRUEBA',
+            'motivo'                  => $sol['motivo'] ?? 'terminacion',
+            'fecha_propuesta'         => Carbon::parse($sol['fecha_propuesta'] ?? $prueba->fecha_audiencia),
             'trabajadores'            => $prueba->renglones->count(),
-            'trabajadores_declarados' => $prueba->renglones->count(),
+            'trabajadores_declarados' => $sol['trabajadores_declarados'] ?? $prueba->renglones->count(),
             'monto_total'             => $prueba->monto_total,
-            'observaciones'           => 'Documento de prueba generado desde Trámites > Ratificaciones Múltiples. No es una solicitud real.',
+            'observaciones'           => trim(($sol['observaciones'] ?? '').' (Documento de prueba: no es una solicitud real.)'),
             'declaracion_at'          => $prueba->created_at,
         ]);
         $lote->created_at = $prueba->created_at;
@@ -107,17 +116,17 @@ class RatificacionMultipleSimulacion
         });
         $lote->setRelation('renglones', $renglones);
         $citas = $prueba->renglones->values()->map(function ($r, $i) use ($prueba, $renglones) {
-            $hora = self::hora($prueba, $i);
+            $c = self::cita($prueba, $r);
 
             return [
                 'trabajador' => $renglones[$i],
                 'cita'       => (object) [
                     'folio_cita' => 'SIM-'.str_pad((string) $prueba->id, 4, '0', STR_PAD_LEFT).'-'.str_pad((string) $r->numero, 3, '0', STR_PAD_LEFT),
-                    'fecha'      => $prueba->fecha_audiencia->copy(),
-                    'hora'       => $hora,
+                    'fecha'      => $c['fecha'],
+                    'hora'       => $c['hora'],
                 ],
             ];
-        });
+        })->sortBy(fn ($x) => $x['cita']->fecha->format('Y-m-d').' '.$x['cita']->hora->format('H:i').' '.str_pad((string) $x['trabajador']->numero, 3, '0', STR_PAD_LEFT))->values();
 
         $html = view('PDF.ratificacion_multiple_acuse', [
             'lote'      => $lote,
@@ -126,14 +135,14 @@ class RatificacionMultipleSimulacion
             'direccion' => HorarioCitas::DIRECCIONES_SEDES[$prueba->delegacion] ?? '',
         ])->render();
 
-        return self::pdf($html, 'letter');
+        return self::conMarca($html, 'letter');
     }
 
-    /** Todo el lote: acuse y, por cada trabajador, sus tres documentos. */
+    /** Todo el lote: solicitud, acuse y, por cada trabajador, sus tres documentos. */
     public static function lote(RatificacionMultiplePrueba $prueba): string
     {
         $prueba->loadMissing('renglones');
-        $pdfs = [self::acuse($prueba)];
+        $pdfs = [SolicitudRatificacionMultiple::dePrueba($prueba), self::acuse($prueba)];
         foreach ($prueba->renglones as $t) {
             foreach (array_keys(self::DOCUMENTOS) as $tipo) {
                 $pdfs[] = self::documento($prueba, $t, $tipo);
@@ -145,10 +154,115 @@ class RatificacionMultipleSimulacion
 
     // ------------------------------------------------------------ datos falsos
 
-    /** Hora de la audiencia simulada del trabajador $i (0 = el primero). */
-    public static function hora(RatificacionMultiplePrueba $prueba, int $i): Carbon
+    /**
+     * Cita simulada del trabajador: fecha y hora (Carbon), ratificador(a),
+     * módulo y conciliador(a). Las pruebas anteriores al reparto aleatorio
+     * caen a una cita cada tantos minutos y al conciliador único que tenían.
+     */
+    public static function cita(RatificacionMultiplePrueba $prueba, RatificacionMultiplePruebaTrabajador $t): array
     {
-        return Carbon::parse($prueba->fecha_audiencia->toDateString().' '.$prueba->hora_inicio)->addMinutes($i * max(1, (int) $prueba->minutos));
+        $s = $t->datos['simulacion'] ?? null;
+        if ($s) {
+            return [
+                'fecha'       => Carbon::parse($s['fecha'])->startOfDay(),
+                'hora'        => Carbon::parse($s['fecha'].' '.$s['hora']),
+                'ratificador' => $s['ratificador'] ?? null,
+                'modulo'      => $s['modulo'] ?? null,
+                'conciliador' => $s['conciliador'] ?? null,
+            ];
+        }
+        $prueba->loadMissing('renglones');
+        $i = max(0, (int) $prueba->renglones->search(fn ($x) => $x->id === $t->id));
+        $hora = Carbon::parse($prueba->fecha_audiencia->toDateString().' '.$prueba->hora_inicio)->addMinutes($i * max(1, (int) $prueba->minutos));
+
+        return ['fecha' => $prueba->fecha_audiencia->copy(), 'hora' => $hora, 'ratificador' => null, 'modulo' => null, 'conciliador' => $prueba->conciliador_nombre];
+    }
+
+    /**
+     * Reparte citas, ratificadores y conciliadores al azar y lo guarda en
+     * cada renglón (datos.simulacion). Nada de esto se guarda en la agenda.
+     *
+     * @param array|null $citas las que propuso la agenda en /ratificacion-multiple
+     *                          ([fecha, hora, modulo, ratificador_id, ratificador]); si no vienen, se calculan
+     */
+    public static function asignar(RatificacionMultiplePrueba $prueba, ?array $citas = null): void
+    {
+        $prueba->load('renglones');
+        $n = $prueba->renglones->count();
+        if ($n === 0) {
+            return;
+        }
+        $desde = $prueba->fecha_audiencia->toDateString();
+
+        // 1. Citas y ratificadores: los de la agenda real de la sede (sólo se lee).
+        if (! $citas || count($citas) < $n) {
+            $agenda = rescue(fn () => AgendaRatificacionMultiple::proponer($prueba->delegacion, $desde, $n), null, false);
+            $citas = collect($agenda['citas'] ?? [])->map(fn ($c) => [
+                'fecha'          => Carbon::parse($c['fecha'])->toDateString(),
+                'hora'           => substr((string) $c['hora'], 0, 5),
+                'modulo'         => $c['modulo']->nombre ?? null,
+                'ratificador_id' => $c['modulo']->user_id ?? null,
+                'ratificador'    => $c['modulo']->persona->name ?? null,
+            ])->all();
+        }
+        // Sin agenda (sede sin módulos u horarios): auxiliares de la sede al azar, hasta 3 a la misma hora.
+        if (count($citas) < $n) {
+            $auxiliares = self::personas('Auxiliar', $prueba->delegacion);
+            $porHora = max(1, min(AgendaRatificacionMultiple::POR_HORARIO, $auxiliares->count() ?: AgendaRatificacionMultiple::POR_HORARIO));
+            $citas = [];
+            for ($i = 0; $i < $n; $i++) {
+                $aux = $auxiliares->isNotEmpty() ? $auxiliares[$i % $auxiliares->count()] : null;
+                $citas[] = [
+                    'fecha'          => $desde,
+                    'hora'           => Carbon::parse($desde.' 09:00')->addMinutes(intdiv($i, $porHora) * RatificacionMultiple::MINUTOS_CITA)->format('H:i'),
+                    'modulo'         => null,
+                    'ratificador_id' => $aux['id'] ?? null,
+                    'ratificador'    => $aux['name'] ?? 'AUXILIAR DE PRUEBA '.(($i % $porHora) + 1),
+                ];
+            }
+        }
+        $citas = array_values(array_slice($citas, 0, $n));
+
+        // 2. Conciliadores al azar: uno por cada TRABAJADORES_POR_CONCILIADOR y al menos tantos como
+        //    trabajadores coincidan a la misma hora (para que nadie tenga dos a la vez).
+        $simultaneos = max(array_count_values(array_map(fn ($c) => $c['fecha'].' '.$c['hora'], $citas)));
+        $querer = max((int) ceil($n / self::TRABAJADORES_POR_CONCILIADOR), $simultaneos);
+        $pool = self::personas('Conciliador', $prueba->delegacion);
+        $conciliadores = $pool->isNotEmpty()
+            ? $pool->take($querer)->values()
+            : collect(range(1, $querer))->map(fn ($k) => ['id' => null, 'name' => 'CONCILIADOR(A) DE PRUEBA '.$k]);
+
+        // Se recorren las citas en orden; a la misma hora, conciliadores distintos.
+        $orden = array_keys($citas);
+        usort($orden, fn ($a, $b) => strcmp($citas[$a]['fecha'].$citas[$a]['hora'], $citas[$b]['fecha'].$citas[$b]['hora']) ?: $a <=> $b);
+        $k = 0;
+        foreach ($orden as $i) {
+            $citas[$i]['conciliador_id'] = $conciliadores[$k % $conciliadores->count()]['id'];
+            $citas[$i]['conciliador'] = $conciliadores[$k % $conciliadores->count()]['name'];
+            $k++;
+        }
+
+        foreach ($prueba->renglones->values() as $i => $r) {
+            $datos = $r->datos;
+            $datos['simulacion'] = $citas[$i];
+            $r->update(['datos' => $datos]);
+        }
+        $primera = collect($citas)->sortBy(fn ($c) => $c['fecha'].' '.$c['hora'])->first();
+        $prueba->update([
+            'fecha_audiencia'    => $primera['fecha'],
+            'hora_inicio'        => $primera['hora'].':00',
+            'minutos'            => RatificacionMultiple::MINUTOS_CITA,
+            'conciliador_nombre' => $conciliadores->count().' asignados al azar',
+        ]);
+    }
+
+    /** Personas con ese rol en la sede (si no hay, de cualquier sede), revueltas. */
+    private static function personas(string $rol, string $sede): Collection
+    {
+        $todos = rescue(fn () => User::whereHas('roles', fn ($q) => $q->where('name', $rol))->get(['id', 'name', 'delegacion']), collect(), false);
+        $deSede = $todos->filter(fn ($u) => mb_strtolower(trim((string) $u->delegacion)) === mb_strtolower($sede));
+
+        return ($deSede->isNotEmpty() ? $deSede : $todos)->shuffle()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values();
     }
 
     /** NUE de muestra: con PRUEBA al frente para que no se confunda con uno real. */
@@ -164,8 +278,9 @@ class RatificacionMultipleSimulacion
     {
         $prueba->loadMissing('renglones');
         $r = $t->datos;
-        $i = (int) $prueba->renglones->search(fn ($x) => $x->id === $t->id);
-        $hora = self::hora($prueba, max(0, $i));
+        $cita = self::cita($prueba, $t);
+        $hora = $cita['hora'];
+        $fechaCita = $cita['fecha'];
         $partes = CitaPatronal::desglosarNombre($t->nombre_completo);
         $empresa = $prueba->empresa ?: self::POR_CAPTURAR;
         $dom = $prueba->encabezado['domicilio'] ?? [];
@@ -177,7 +292,7 @@ class RatificacionMultipleSimulacion
             'id'                       => $t->id,
             'NUE'                      => self::nue($prueba, $t),
             'delegacion'               => $prueba->delegacion,
-            'fecha'                    => $prueba->fecha_audiencia->toDateString(),
+            'fecha'                    => $fechaCita->toDateString(),
             'hora'                     => $hora->format('H:i'),
             'trabajador'               => $partes['nombre'] ?? $t->nombre_completo,
             'primero_trabajador'       => $partes['primer_apellido'] ?? null,
@@ -238,16 +353,16 @@ class RatificacionMultipleSimulacion
         $pago = (object) [
             'id_solicitud' => $t->id,
             'descripcion'  => 'Pago 1',
-            'fecha'        => $prueba->fecha_audiencia->toDateString(),
+            'fecha'        => $fechaCita->toDateString(),
             'hora'         => $hora->format('H:i'),
             'monto'        => $neto,
             'observaciones' => 'Pago en una sola exhibición (simulado)',
-            'fecha_conclucion' => $prueba->fecha_audiencia->toDateString(),
-            'updated_at'   => $prueba->fecha_audiencia->copy()->setTimeFrom($hora),
+            'fecha_conclucion' => $fechaCita->toDateString(),
+            'updated_at'   => $hora->copy(),
         ];
         $pagos = new Collection([$pago]);
 
-        $conciliador = (object) ['name' => $prueba->conciliador_nombre ?: 'CONCILIADOR(A) DE PRUEBA'];
+        $conciliador = (object) ['name' => $cita['conciliador'] ?: 'CONCILIADOR(A) DE PRUEBA'];
         $abogado = self::abogado($prueba);
         $delegado = self::delegado($prueba->delegacion);
 
@@ -339,7 +454,7 @@ class RatificacionMultipleSimulacion
     // ------------------------------------------------------------ dompdf
 
     /** Renderiza con la marca de agua de simulación en todas las hojas. */
-    private static function pdf(string $html, string $papel): string
+    public static function conMarca(string $html, string $papel = 'a4'): string
     {
         $marca = '<div style="position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: #B42318; color: #fff; '
             .'font-family: DejaVu Sans, sans-serif; font-size: 9px; font-weight: bold; text-align: center; padding: 3px 0; letter-spacing: 1px;">'

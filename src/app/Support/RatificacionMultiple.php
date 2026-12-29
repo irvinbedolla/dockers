@@ -286,7 +286,8 @@ class RatificacionMultiple
      *   años (G) = años cumplidos entre ingreso y terminación
      *   días de vacaciones (H) = tabla del formato según años
      *   último aniversario (K); días desde él (L) = terminación − K + 1
-     *   días del año trabajados (J) = día del año de la terminación
+     *   días del año trabajados (J) = terminación − el más reciente entre el 1 de
+     *     enero de ese año y el ingreso + 1 (quien entró ese año no cuenta desde enero)
      *   vacaciones (P) = H / 365 × L × salario; prima (R) = P × 25 %
      *   aguinaldo (T) = días base / 365 × J × salario
      */
@@ -300,7 +301,8 @@ class RatificacionMultiple
             $aniversario->subYear();
         }
         $diasDesdeAniversario = (int) $aniversario->diffInDays($termino) + 1;
-        $diasDelAnio = $termino->dayOfYear;
+        $desde = $ingreso->copy()->max($termino->copy()->startOfYear());
+        $diasDelAnio = (int) $desde->diffInDays($termino) + 1;
 
         $vacaciones = $diasVacaciones / 365 * $diasDesdeAniversario * $salario;
 

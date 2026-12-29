@@ -33,8 +33,9 @@
                 <div><b>Domicilio</b>{{ implode(', ', array_filter([$dom['calle'] ?? null, $dom['numero'] ?? null, $dom['colonia'] ?? null, isset($dom['cp']) ? 'C.P. '.$dom['cp'] : null, $dom['municipio'] ?? null, $dom['estado'] ?? null])) ?: '—' }}</div>
                 <div><b>Folio de representación</b>{{ $prueba->poder_folio ?: ($prueba->encabezado['folio'] ?? '') ?: '—' }}</div>
                 <div><b>Delegación</b>{{ $prueba->delegacion }}</div>
-                <div><b>Audiencias (simuladas)</b>{{ $prueba->fecha_audiencia->format('d/m/Y') }}, desde {{ Sim::hora($prueba, 0)->format('h:i a') }} cada {{ $prueba->minutos }} min</div>
-                <div><b>Conciliador(a)</b>{{ $prueba->conciliador_nombre ?: 'De prueba' }}</div>
+                <div><b>Citas (simuladas)</b>{{ $dias->map(fn ($d) => $d->format('d/m/Y'))->implode(', ') }}</div>
+                <div><b>Ratificadores</b>{{ $ratificadores->count() ?: '—' }} {{ $ratificadores->count() === 1 ? 'persona' : 'personas' }}</div>
+                <div><b>Conciliadores (al azar)</b>{{ $conciliadores->count() }} {{ $conciliadores->count() === 1 ? 'persona' : 'personas' }}</div>
                 <div><b>Trabajadores</b>{{ $prueba->renglones->count() }}</div>
                 <div><b>Neto total</b>{{ $mon($prueba->monto_total) }}</div>
             </div>
@@ -54,8 +55,9 @@
 
             <div class="rmp-acciones">
                 <a class="btn tn-boton-dorado" href="{{ route('rm_pruebas.lote', $prueba) }}" target="_blank" id="rmpLote"><i class="bi bi-files"></i> Todo el lote en un PDF</a>
+                <a class="btn btn-outline-secondary" href="{{ route('rm_pruebas.solicitud', $prueba) }}" target="_blank"><i class="bi bi-file-earmark-text"></i> Solicitud</a>
                 <a class="btn btn-outline-secondary" href="{{ route('rm_pruebas.acuse', $prueba) }}" target="_blank"><i class="bi bi-receipt"></i> Acuse del lote</a>
-                <span class="small" style="color: var(--tn-tenue);">El lote completo junta el acuse y los {{ count(Sim::DOCUMENTOS) }} documentos de cada trabajador; con muchos trabajadores tarda un poco.</span>
+                <span class="small" style="color: var(--tn-tenue);">El lote completo junta la solicitud, el acuse y los {{ count(Sim::DOCUMENTOS) }} documentos de cada trabajador; con muchos trabajadores tarda un poco.</span>
             </div>
         </div>
 
@@ -63,10 +65,10 @@
             <h4 class="tn-titulo-seccion" style="font-size:16px;font-weight:800;margin:0 0 10px;">Trabajadores</h4>
             <div class="table-responsive">
                 <table class="table rmp-tabla mb-0">
-                    <thead><tr><th>No.</th><th>Trabajador</th><th>Audiencia</th><th class="rmp-num">Total bruto</th><th class="rmp-num">Impuesto</th><th class="rmp-num">Neto</th><th>Revisión</th><th>Documentos simulados</th></tr></thead>
+                    <thead><tr><th>No.</th><th>Trabajador</th><th>Cita</th><th>Ratificador(a)</th><th>Conciliador(a)</th><th class="rmp-num">Total bruto</th><th class="rmp-num">Impuesto</th><th class="rmp-num">Neto</th><th>Revisión</th><th>Documentos simulados</th></tr></thead>
                     <tbody>
                         @foreach ($prueba->renglones as $i => $t)
-                            @php $d = $t->datos; $errs = $d['errores'] ?? []; $avs = $d['avisos'] ?? []; @endphp
+                            @php $d = $t->datos; $errs = $d['errores'] ?? []; $avs = $d['avisos'] ?? []; $c = Sim::cita($prueba, $t); @endphp
                             <tr>
                                 <td>{{ $t->numero }}</td>
                                 <td>
@@ -79,7 +81,9 @@
                                         </ul>
                                     @endif
                                 </td>
-                                <td style="white-space: nowrap;">{{ Sim::hora($prueba, $i)->format('h:i a') }}</td>
+                                <td style="white-space: nowrap;">{{ $c['fecha']->format('d/m/Y') }}<div class="small" style="color: var(--tn-tenue);">{{ $c['hora']->format('h:i a') }}</div></td>
+                                <td>{{ $c['ratificador'] ?: '—' }}@if ($c['modulo'])<div class="small" style="color: var(--tn-tenue);">{{ $c['modulo'] }}</div>@endif</td>
+                                <td>{{ $c['conciliador'] ?: '—' }}</td>
                                 <td class="rmp-num">{{ $mon($d['total'] ?? 0) }}</td>
                                 <td class="rmp-num">{{ $mon($d['impuesto'] ?? 0) }}</td>
                                 <td class="rmp-num"><b>{{ $mon($d['neto'] ?? 0) }}</b></td>

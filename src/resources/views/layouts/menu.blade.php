@@ -230,6 +230,12 @@
             esto es puro apoyo visual y se esconde del lector de pantalla.
         --}}
         <div id="menu-etiqueta" class="menu-etiqueta" role="presentation" aria-hidden="true"></div>
+        <style>
+            /* Nombres largos (p. ej. "Ratificaciones Múltiples") caben en dos renglones:
+               el renglón crece en vez de encimar el texto sobre el de al lado. */
+            body:not(.sidebar-mini) .main-sidebar .sidebar-menu li a { height: auto; min-height: 50px; padding-top: 6px; padding-bottom: 6px; }
+            body:not(.sidebar-mini) .main-sidebar .sidebar-menu li a span { margin-top: 0; line-height: 1.25; }
+        </style>
 
         <style>
             .menu-etiqueta {
@@ -357,7 +363,7 @@
             /* Grupos desplegables del menú (Super Usuario). */
             .main-sidebar .sidebar-menu .menu-grupo__lista { list-style: none; margin: 0; padding: 0; display: none; }
             .main-sidebar .sidebar-menu .menu-grupo.is-abierto > .menu-grupo__lista { display: block; }
-            .main-sidebar .sidebar-menu .menu-grupo__lista li a { height: 40px; padding-left: 38px; font-size: 13.5px; }
+            body:not(.sidebar-mini) .main-sidebar .sidebar-menu .menu-grupo__lista li a, .main-sidebar .sidebar-menu .menu-grupo__lista li a { height: auto; min-height: 40px; padding-left: 38px; font-size: 13.5px; }
             .main-sidebar .sidebar-menu .menu-grupo__lista li a i { font-size: 15px; }
             .main-sidebar .sidebar-menu .menu-grupo__boton .menu-grupo__flecha {
                 margin-left: auto !important; margin-right: 0 !important; width: auto !important;

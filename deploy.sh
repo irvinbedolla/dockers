@@ -3,6 +3,8 @@
 #   sh /var/www/dockers/deploy.sh          Revisa, pregunta si hay algo delicado y despliega
 #   sh /var/www/dockers/deploy.sh --si     Igual, pero sin preguntar (contesta "sí")
 #   sh /var/www/dockers/deploy.sh --revisar Sólo muestra qué cambiaría; no toca nada
+#   sh /var/www/dockers/deploy.sh --migrate Sólo muestra las migraciones: corridas, pendientes
+#                                           y las que traería el próximo deploy; no toca nada
 #
 # Orden:
 #   1. Revisión previa (no cambia nada): commits nuevos, archivos, choques con
@@ -26,11 +28,12 @@ RESPALDOS=respaldos
 GUARDAR_RESPALDOS=15          # cuántos respaldos antes_deploy_* se conservan
 MB_MINIMOS=1024               # espacio libre mínimo para respaldar y desplegar
 
-SI=0; SOLO_REVISAR=0
+SI=0; SOLO_REVISAR=0; SOLO_MIGRACIONES=0
 for a in "$@"; do
     case "$a" in
         --si|-y) SI=1 ;;
         --revisar) SOLO_REVISAR=1 ;;
+        --migrate|--migraciones) SOLO_MIGRACIONES=1 ;;
         *) echo "Opción desconocida: $a"; exit 2 ;;
     esac
 done
@@ -55,6 +58,34 @@ LIBRE=$(df -Pm . | awk 'NR==2 {print $4}')
 
 RAMA=$(git rev-parse --abbrev-ref HEAD)
 ARRIBA=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || alto "La rama $RAMA no sigue a ninguna rama remota."
+
+# ------------------------------------------------------------------ --migrate: sólo consulta
+if [ "$SOLO_MIGRACIONES" = 1 ]; then
+    titulo "Migraciones en la base (php artisan migrate:status)"
+    ESTADO=$(docker exec "$CONTENEDOR" php artisan migrate:status 2>&1) || { echo "$ESTADO"; alto "No se pudo leer el estado de las migraciones."; }
+    TOTAL=$(grep -cE "Ran|Pending" <<<"$ESTADO" || true)
+    CORRIDAS=$(grep -c "Ran" <<<"$ESTADO" || true)
+    PENDIENTES=$(grep -c "Pending" <<<"$ESTADO" || true)
+    echo "Últimas 10 corridas:"
+    grep "Ran" <<<"$ESTADO" | tail -n 10 | sed 's/^ */   /' || true
+    echo ""
+    echo "Total: $TOTAL · corridas: $CORRIDAS · pendientes: $PENDIENTES"
+    if [ "$PENDIENTES" -gt 0 ]; then
+        titulo "Pendientes (ya están en el código del servidor, falta correrlas)"
+        grep "Pending" <<<"$ESTADO" | sed 's/^ */   /' || true
+        echo "   Se corren con: sh deploy.sh"
+    fi
+
+    titulo "Las que traería el próximo deploy ($ARRIBA)"
+    git fetch --quiet origin || echo "(no se pudo consultar $ARRIBA; se usa lo último descargado)"
+    NUEVAS=$(git diff --name-only --diff-filter=AM HEAD "$ARRIBA" -- src/database/migrations)
+    if [ -z "$NUEVAS" ]; then
+        echo "ninguna"
+    else
+        for f in $NUEVAS; do echo "   $(basename "$f" .php)"; done
+    fi
+    exit 0
+fi
 
 # ------------------------------------------------------------------ 1. Revisión previa
 titulo "Bajando información de $ARRIBA (git fetch)"

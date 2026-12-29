@@ -28,6 +28,14 @@
             Los documentos salen marcados como <b>SIMULACIÓN</b> y puedes borrar las pruebas cuando quieras.
         </div>
 
+        <div class="tn-tarjeta mb-3 d-flex flex-wrap gap-3 align-items-center justify-content-between">
+            <div style="font-size:13px; flex: 1; min-width: 260px;">
+                <b>Probar como empresa:</b> llena el formulario público <b>/ratificacion-multiple</b> tal cual lo verá la empresa.
+                Con tu sesión entra en modo prueba: no pide la constancia de situación fiscal, no agenda ni manda correo y la prueba aparece aquí.
+            </div>
+            <a class="btn btn-outline-primary" href="{{ $enLinea }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir /ratificacion-multiple en modo prueba</a>
+        </div>
+
         @if ($errors->any())
             <div class="rmp-error mb-3">
                 <b><i class="bi bi-exclamation-triangle"></i> No se pudo cargar el archivo:</b>
@@ -42,7 +50,7 @@
                 <div class="rmp-ancho">
                     <label class="rmp-etq" for="rmpExcel">Excel de ratificación múltiple (.xlsx)</label>
                     <input type="file" class="form-control" id="rmpExcel" name="excel" accept=".xlsx" required>
-                    <span class="small" style="color: var(--tn-tenue);">El mismo formato que descargan las empresas en <a href="{{ route('ratificacion_multiple.formato') }}">/ratificacion-multiple</a>.</span>
+                    <span class="small" style="color: var(--tn-tenue);">El mismo formato que descargan las empresas en <a href="{{ \App\Http\Controllers\RatificacionMultipleController::urlFormato() }}">/ratificacion-multiple</a>.</span>
                 </div>
                 <div>
                     <label class="rmp-etq" for="rmpSede">Delegación</label>
@@ -51,27 +59,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="rmp-etq" for="rmpFecha">Fecha de la audiencia (simulada)</label>
+                    <label class="rmp-etq" for="rmpFecha">Fecha propuesta</label>
                     <input type="date" class="form-control" id="rmpFecha" name="fecha" value="{{ old('fecha', now()->toDateString()) }}" required>
-                </div>
-                <div>
-                    <label class="rmp-etq" for="rmpHora">Primera audiencia</label>
-                    <input type="time" class="form-control" id="rmpHora" name="hora" value="{{ old('hora', '09:00') }}" required>
-                </div>
-                <div>
-                    <label class="rmp-etq" for="rmpMin">Minutos por trabajador</label>
-                    <input type="number" class="form-control" id="rmpMin" name="minutos" min="5" max="60" value="{{ old('minutos', \App\Support\RatificacionMultiple::MINUTOS_CITA) }}" required>
-                </div>
-                <div>
-                    <label class="rmp-etq" for="rmpConc">Conciliador(a) que firma</label>
-                    <select class="form-select" id="rmpConc" name="conciliador_id">
-                        <option value="">De prueba</option>
-                        @foreach ($conciliadores as $sede => $lista)
-                            <optgroup label="{{ $sede }}">
-                                @foreach ($lista as $c)<option value="{{ $c['id'] }}" @selected((int) old('conciliador_id') === $c['id'])>{{ $c['name'] }}</option>@endforeach
-                            </optgroup>
-                        @endforeach
-                    </select>
                 </div>
                 <div>
                     <label class="rmp-etq" for="rmpPoder">Folio de representación (opcional)</label>
@@ -79,6 +68,10 @@
                 </div>
                 <div>
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-upload"></i> Cargar y revisar</button>
+                </div>
+                <div class="rmp-ancho small" style="color: var(--tn-tenue);">
+                    <i class="bi bi-shuffle"></i> Las citas y los ratificadores salen de la agenda de la sede a partir de la fecha propuesta (sólo se consulta, no se aparta nada),
+                    y los conciliadores se asignan al azar: uno por cada {{ \App\Support\RatificacionMultipleSimulacion::TRABAJADORES_POR_CONCILIADOR }} trabajadores, y nunca dos a la misma hora con el mismo.
                 </div>
             </div>
         </form>

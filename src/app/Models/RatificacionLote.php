@@ -15,7 +15,7 @@ class RatificacionLote extends Model
     protected $fillable = [
         'folio', 'delegacion', 'poder_folio', 'empresa', 'domicilio', 'archivo', 'archivo_nombre',
         'correo', 'telefono', 'trabajadores', 'monto_total', 'estatus', 'ip', 'creado_por',
-        'solicitante', 'motivo', 'fecha_propuesta', 'trabajadores_declarados', 'observaciones', 'constancia_fiscal', 'declaracion_at',
+        'solicitante', 'motivo', 'fecha_propuesta', 'trabajadores_declarados', 'observaciones', 'constancia_fiscal', 'declaracion_at', 'domicilio_notificaciones',
     ];
 
     /** Motivo de la ratificación (formato institucional, sección III). */
