@@ -1,2 +1,5 @@
 # Script de mantenimiento solo para Windows local (en el servidor se usa mantenimiento.sh)
 mantenimiento.ps1
+
+# Respaldos de la base que deja deploy.sh en el servidor
+/respaldos/

@@ -67,6 +67,8 @@
             ['route' => 'solicitudes_pendientes',     'label' => 'Solicitudes',             'icon' => 'bi bi-file-earmark-text-fill', 'roles' => ['Administrador Solicitante']],
             ['route' => 'todas_ratificaciones',         'label' => 'Ratificaciones',          'icon' => 'bi bi-bank',                'roles' => ['Super Usuario', 'Administrador', 'Auxiliar', 'Excepcion','Directivo', 'Delegado', 'Conciliador'], 'especialidad' => 'ratificaciones_consultar'],
             ['route' => 'Ratificacion',               'label' => 'Ratificaciones',          'icon' => 'bi bi-bank',                'roles' => ['Administrador Solicitante']],
+            // En prueba: sólo Super Usuario (documentos simulados, ver RatificacionMultiplePruebasController).
+            ['route' => 'rm_pruebas.index',           'label' => 'Ratificaciones Múltiples', 'icon' => 'bi bi-people',             'roles' => ['Super Usuario'], 'activo' => 'rm_pruebas.*'],
             ['route' => 'audiencias.cumplimiento',    'label' => 'Cumplimientos',           'icon' => 'bi bi-cash-coin',           'roles' => ['Super Usuario', 'Auxiliar', 'Cumplimientos', 'Directivo', 'Delegado', 'Orientador'], 'especialidad' => 'cumplimientos_consultar'],
             ['route' => 'todas_audiencias',           'label' => 'Audiencias',              'icon' => 'bi bi-people-fill',         'roles' => ['Super Usuario', 'Administrador', 'Conciliador', 'Directivo','Excepcion', 'Delegado']],
             ['route' => 'index_notificaciones',       'label' => 'Notificaciones',          'icon' => 'bi bi-envelope',            'roles' => ['Super Usuario', 'Enlace', 'Directivo','Excepcion','Notificador', 'Delegado']],
@@ -147,7 +149,7 @@
         if (in_array('Super Usuario', $userRoles, true)) {
             $definicion = [
                 'recepcion'    => ['Recepción',             'bi bi-bell',             ['mi_modulo', 'llegadas.index', 'turnos', 'recepcion.escaner']],
-                'tramites'     => ['Trámites',              'bi bi-folder2-open',     ['solicitudes_index', 'index_notificaciones', 'todas_audiencias', 'todas_ratificaciones', 'audiencias.cumplimiento', 'create_asesoria', 'excepcion']],
+                'tramites'     => ['Trámites',              'bi bi-folder2-open',     ['solicitudes_index', 'index_notificaciones', 'todas_audiencias', 'todas_ratificaciones', 'rm_pruebas.index', 'audiencias.cumplimiento', 'create_asesoria', 'excepcion']],
                 'documentacion' => ['Documentación',        'bi bi-journal-bookmark', ['agenda', 'poderes', 'plantillas_index']],
                 'estadisticas' => ['Estadísticas',          'bi bi-bar-chart-line',   ['estadisticas.index', 'seer.estadistica']],
                 'sistema'      => ['Sistema',               'bi bi-gear',             ['configuracion', 'usuarios', 'roles']],

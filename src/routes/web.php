@@ -824,6 +824,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/revisar/indexAudiencia/solicitud/{id}',                [SeerController::class, 'todas_audiencias_solicitud'])->name('todas_audiencias.solicitud')->whereNumber('id');
     Route::get('/revisar/indexSolictudes',                              [SeerController::class, 'todas_solicitudes'])->name('todas_solicitudes');
     Route::get('/revisar/indexRatificaciones',                          [SeerController::class, 'todas_ratificaciones'])->name('todas_ratificaciones');
+    // Trámites > Ratificaciones Múltiples (EN PRUEBA, sólo Super Usuario): documentos simulados,
+    // en tablas aparte (ratificaciones_multiples_pruebas*); no toca citas, turnos ni pagos reales.
+    Route::prefix('tramites/ratificaciones-multiples')->name('rm_pruebas.')->middleware('role:Super Usuario')
+        ->controller(App\Http\Controllers\RatificacionMultiplePruebasController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'guardar')->name('guardar');
+            Route::delete('/todas', 'borrarTodas')->name('borrar_todas');
+            Route::get('/{prueba}', 'ver')->name('ver')->whereNumber('prueba');
+            Route::delete('/{prueba}', 'borrar')->name('borrar')->whereNumber('prueba');
+            Route::get('/{prueba}/acuse', 'acuse')->name('acuse')->whereNumber('prueba');
+            Route::get('/{prueba}/lote', 'lote')->name('lote')->whereNumber('prueba');
+            Route::get('/{prueba}/trabajador/{trabajador}', 'trabajador')->name('trabajador')->whereNumber(['prueba', 'trabajador']);
+            Route::get('/{prueba}/trabajador/{trabajador}/{tipo}', 'documento')->name('documento')->whereNumber(['prueba', 'trabajador'])->whereIn('tipo', ['convenio', 'acta', 'constancia']);
+        });
+
     // La cita de la ratificación expiró hoy (llegó tarde) y la persona sí está: vuelve a la fila.
     Route::post('/revisar/ratificaciones/{id}/atender-tarde',           App\Http\Controllers\RatificacionTardeController::class)->name('ratificacion.atender_tarde')->whereNumber('id');
     Route::get('/revisar/indexCumplimientos',                           [SeerController::class, 'todos_complimientos'])->name('todos_complimientos');
