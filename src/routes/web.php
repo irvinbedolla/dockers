@@ -138,6 +138,8 @@ Route::post('/ratificacion-multiple/confirmar',     [App\Http\Controllers\Ratifi
 Route::get('/ratificacion-multiple/listo',          [App\Http\Controllers\RatificacionMultipleController::class, 'exito'])->name('ratificacion_multiple.exito');
 Route::get('/ratificacion-multiple/acuse/{lote}',   [App\Http\Controllers\RatificacionMultipleController::class, 'acuse'])->name('ratificacion_multiple.acuse')
     ->whereNumber('lote')->middleware('signed');
+Route::get('/ratificacion-multiple/solicitud/{lote}', [App\Http\Controllers\RatificacionMultipleController::class, 'escrito'])->name('ratificacion_multiple.solicitud')
+    ->whereNumber('lote')->middleware('signed');
 Route::post('/turnos_guardar',                      [HomeController::class, 'turnos_publico']);
 // Formulario de atención del trámite de conciliación (público, con el folio de
 // la solicitud; App\Support\AtencionTramite). Con límite de intentos para que
@@ -834,6 +836,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/{prueba}', 'ver')->name('ver')->whereNumber('prueba');
             Route::delete('/{prueba}', 'borrar')->name('borrar')->whereNumber('prueba');
             Route::get('/{prueba}/acuse', 'acuse')->name('acuse')->whereNumber('prueba');
+            Route::get('/{prueba}/solicitud', 'escrito')->name('solicitud')->whereNumber('prueba');
             Route::get('/{prueba}/lote', 'lote')->name('lote')->whereNumber('prueba');
             Route::get('/{prueba}/trabajador/{trabajador}', 'trabajador')->name('trabajador')->whereNumber(['prueba', 'trabajador']);
             Route::get('/{prueba}/trabajador/{trabajador}/{tipo}', 'documento')->name('documento')->whereNumber(['prueba', 'trabajador'])->whereIn('tipo', ['convenio', 'acta', 'constancia']);

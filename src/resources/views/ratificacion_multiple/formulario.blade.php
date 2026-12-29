@@ -150,6 +150,12 @@
                         <label class="form-label" for="rmCorreo2">Confirma tu correo <span class="rm-req">*</span></label>
                         <input type="email" id="rmCorreo2" name="correo_confirmation" class="form-control" maxlength="150" required value="{{ old('correo_confirmation') }}" autocomplete="off">
                     </div>
+                    <div class="col-12">
+                        <label class="form-label" for="rmDomicilio">Domicilio para oír y recibir notificaciones <span class="rm-req">*</span></label>
+                        <input type="text" id="rmDomicilio" name="domicilio_notificaciones" class="form-control" maxlength="255" required value="{{ old('domicilio_notificaciones') }}"
+                               placeholder="Calle, número, colonia, código postal, municipio y estado">
+                        <div class="form-text">Va en el escrito de solicitud que descargas al terminar.</div>
+                    </div>
                 </div>
                 <div class="mb-2"></div>
             </fieldset>
@@ -235,7 +241,7 @@
         if (!folio.value) faltan.push('el folio de representación patronal');
         else if (!folioOk) faltan.push('un folio de representación elegible');
         if (!form.querySelector('[name=motivo]:checked')) faltan.push('el motivo de la ratificación');
-        ['rmSede', 'rmFecha', 'rmN', 'rmArchivo', 'rmNombre', 'rmTel', 'rmCorreo', 'rmCorreo2'].forEach(function (id) {
+        ['rmSede', 'rmFecha', 'rmN', 'rmArchivo', 'rmNombre', 'rmTel', 'rmCorreo', 'rmCorreo2', 'rmDomicilio'].forEach(function (id) {
             var el = document.getElementById(id);
             if (!el.value) faltan.push(form.querySelector('label[for=' + id + ']').textContent.replace('*', '').trim().toLowerCase());
         });

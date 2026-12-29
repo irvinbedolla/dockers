@@ -111,6 +111,7 @@ class RatificacionMultipleController extends Controller
             'solicitante'             => ['required', 'string', 'max:150'],
             'correo'                  => ['required', 'email', 'max:150', 'confirmed'],
             'telefono'                => ['required', 'regex:/^\d{10}$/'],
+            'domicilio_notificaciones' => ['required', 'string', 'max:255'],
             'observaciones'           => ['nullable', 'string', 'max:1000'],
             'archivo'                 => ['required', 'file', 'mimes:xlsx', 'max:10240'],
             'constancia'              => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
@@ -123,6 +124,7 @@ class RatificacionMultipleController extends Controller
             'trabajadores_declarados.min' => 'La ratificación múltiple es para '.RatificacionMultiple::MINIMO_TRABAJADORES.' trabajadores o más.',
             'correo.confirmed'          => 'Los dos correos no coinciden.',
             'telefono.regex'            => 'El teléfono debe tener 10 dígitos.',
+            'domicilio_notificaciones.required' => 'Escribe el domicilio para oír y recibir notificaciones.',
             'archivo.required'          => 'Adjunta el formato de ratificaciones múltiples en Excel.',
             'archivo.mimes'             => 'El formato debe ser un archivo de Excel (.xlsx).',
             'constancia.mimes'          => 'La constancia de situación fiscal debe ser PDF.',
@@ -167,6 +169,14 @@ class RatificacionMultipleController extends Controller
             session([self::SESION => [
                 'prueba'     => $prueba,
                 'primera'    => $primera ? ['fecha' => (string) $primera['fecha'], 'hora' => (string) $primera['hora']] : null,
+                // Para la prueba: las citas propuestas con su ratificador(a) (módulo y persona).
+                'citas'      => $prueba ? collect($agenda['citas'] ?? [])->map(fn ($c) => [
+                    'fecha'          => Carbon::parse($c['fecha'])->toDateString(),
+                    'hora'           => substr((string) $c['hora'], 0, 5),
+                    'modulo'         => $c['modulo']->nombre ?? null,
+                    'ratificador_id' => $c['modulo']->user_id ?? null,
+                    'ratificador'    => $c['modulo']->persona->name ?? null,
+                ])->all() : null,
                 'token'      => $token,
                 'datos'      => $datos,
                 'excel'      => $excel,
@@ -282,7 +292,9 @@ class RatificacionMultipleController extends Controller
             'empresa'        => $leido['encabezado']['empresa'] ?: $empresa,
             'archivo'        => $archivo,
             'archivo_nombre' => $pendiente['nombre'],
+            'solicitud'      => $datos,
         ]);
+        \App\Support\RatificacionMultipleSimulacion::asignar($prueba, $pendiente['citas'] ?? null);
         session()->forget(self::SESION);
 
         return redirect()->route('rm_pruebas.ver', $prueba)
@@ -300,6 +312,16 @@ class RatificacionMultipleController extends Controller
             'lote'  => $lote,
             'citas' => $this->citas($lote),
             'acuse' => URL::temporarySignedRoute('ratificacion_multiple.acuse', now()->addDays(30), ['lote' => $lote->id]),
+            'solicitud' => URL::temporarySignedRoute('ratificacion_multiple.solicitud', now()->addDays(30), ['lote' => $lote->id]),
+        ]);
+    }
+
+    /** El escrito de solicitud en PDF, con los datos capturados (liga firmada). */
+    public function escrito(RatificacionLote $lote)
+    {
+        return response(\App\Support\SolicitudRatificacionMultiple::deLote($lote), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Solicitud '.$lote->folio.'.pdf"',
         ]);
     }
 

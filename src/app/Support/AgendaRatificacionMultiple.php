@@ -159,6 +159,7 @@ class AgendaRatificacionMultiple
                     'declaracion_at'          => now(),
                     'correo'                  => $solicitud['correo'],
                     'telefono'                => $solicitud['telefono'],
+                    'domicilio_notificaciones' => $solicitud['domicilio_notificaciones'] ?? null,
                     'trabajadores'            => count($leido['trabajadores']),
                     'trabajadores_declarados' => $solicitud['trabajadores_declarados'],
                     'observaciones'           => $solicitud['observaciones'] ?: null,
