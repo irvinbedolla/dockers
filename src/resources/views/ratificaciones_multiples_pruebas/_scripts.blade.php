@@ -1,8 +1,12 @@
+{{-- El layout trae la versión vieja (sweetalert 1, sin Swal.fire): SweetAlert2 se carga aquí,
+     como en las demás pantallas que lo usan. Sin esto el clic en Borrar no hacía nada. --}}
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     // Borrar con confirmación (SweetAlert2, nunca el confirm del navegador).
     document.addEventListener('submit', function (e) {
         var f = e.target;
         if (!f.classList.contains('rmp-confirmar') || f.dataset.confirmado) { return; }
+        if (!window.Swal || !Swal.fire) { return; } // si no cargó, se borra sin el cuadro de confirmación
         e.preventDefault();
         Swal.fire({
             icon: 'warning',
