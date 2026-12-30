@@ -27,7 +27,7 @@ use Illuminate\Support\Collection;
  * asignar() simula el reparto: a cada trabajador, su cita con su
  * ratificador(a) (la agenda real de la sede, sólo leída: los mismos módulos
  * y horarios que usaría la solicitud en línea) y un(a) conciliador(a) al
- * azar; los conciliadores son más mientras más trabajadores haya.
+ * azar, repartidos parejo entre TODOS los conciliadores de la sede.
  */
 class RatificacionMultipleSimulacion
 {
@@ -39,9 +39,6 @@ class RatificacionMultipleSimulacion
     ];
 
     private const POR_CAPTURAR = '[POR CAPTURAR]';
-
-    /** Un(a) conciliador(a) por cada tantos trabajadores (y nunca menos que los que coinciden a la misma hora). */
-    public const TRABAJADORES_POR_CONCILIADOR = 5;
 
     /** Delegado de la sede (sólo lectura, como lo busca el convenio real). */
     private const DELEGADOS_ESPECIALES = ['Zitácuaro' => 11, 'Lázaro Cárdenas' => 43, 'Sahuayo' => 26];
@@ -225,16 +222,16 @@ class RatificacionMultipleSimulacion
         }
         $citas = array_values(array_slice($citas, 0, $n));
 
-        // 2. Conciliadores al azar: uno por cada TRABAJADORES_POR_CONCILIADOR y al menos tantos como
-        //    trabajadores coincidan a la misma hora (para que nadie tenga dos a la vez).
-        $simultaneos = max(array_count_values(array_map(fn ($c) => $c['fecha'].' '.$c['hora'], $citas)));
-        $querer = max((int) ceil($n / self::TRABAJADORES_POR_CONCILIADOR), $simultaneos);
+        // 2. Conciliadores: TODOS los de la sede, en orden al azar, y los trabajadores se reparten
+        //    parejo entre ellos (a nadie le toca uno más que a otro). Al recorrer las citas en
+        //    orden, a la misma hora siempre salen conciliadores distintos si alcanzan.
         $pool = self::personas('Conciliador', $prueba->delegacion);
+        $simultaneos = max(array_count_values(array_map(fn ($c) => $c['fecha'].' '.$c['hora'], $citas)));
         $conciliadores = $pool->isNotEmpty()
-            ? $pool->take($querer)->values()
-            : collect(range(1, $querer))->map(fn ($k) => ['id' => null, 'name' => 'CONCILIADOR(A) DE PRUEBA '.$k]);
+            ? $pool
+            : collect(range(1, max(3, $simultaneos)))->map(fn ($k) => ['id' => null, 'name' => 'CONCILIADOR(A) DE PRUEBA '.$k]);
 
-        // Se recorren las citas en orden; a la misma hora, conciliadores distintos.
+        // Se recorren las citas en orden de día y hora.
         $orden = array_keys($citas);
         usort($orden, fn ($a, $b) => strcmp($citas[$a]['fecha'].$citas[$a]['hora'], $citas[$b]['fecha'].$citas[$b]['hora']) ?: $a <=> $b);
         $k = 0;
@@ -254,7 +251,7 @@ class RatificacionMultipleSimulacion
             'fecha_audiencia'    => $primera['fecha'],
             'hora_inicio'        => $primera['hora'].':00',
             'minutos'            => RatificacionMultiple::MINUTOS_CITA,
-            'conciliador_nombre' => $conciliadores->count().' asignados al azar',
+            'conciliador_nombre' => min($n, $conciliadores->count()).' de '.$conciliadores->count().' conciliadores, al azar',
         ]);
     }
 
