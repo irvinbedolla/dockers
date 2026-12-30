@@ -875,6 +875,7 @@ class RecepcionController extends Controller
 
         $inhabiles = DiasInhabiles::where('centro', $sede)
             ->whereNull('user_id')
+            ->queBloquean($tipo)
             ->where(function ($query) use ($fecha_inicio_str, $fecha_fin_str) {
                 $query->where('fecha_inicio', '<=', $fecha_fin_str)
                     ->where('fecha_final', '>=', $fecha_inicio_str);
@@ -1039,6 +1040,7 @@ class RecepcionController extends Controller
 
         $inhabil = DiasInhabiles::where('centro', $sede)
             ->whereNull('user_id')
+            ->queBloquean($tipo)
             ->where('fecha_inicio', '<=', $fecha)
             ->where('fecha_final', '>=', $fecha)
             ->get()

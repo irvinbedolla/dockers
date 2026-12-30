@@ -1276,6 +1276,7 @@ class TurnosController extends Controller
 
         $inhabiles = DiasInhabiles::where('centro', $sede)
             ->whereNull('user_id')
+            ->queBloquean('Ratificación')
             ->where('fecha_inicio', '<=', $fecha)
             ->where('fecha_final', '>=', $fecha)
             ->get();
