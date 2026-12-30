@@ -3,6 +3,14 @@
 
 @php
     $mesesCortos = ['', 'ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+    // Color de cada módulo: el día se sombrea con el color de lo que tiene bloqueado.
+    $modulosColor = [
+        'Todos'               => '#496163',
+        'Audiencias'          => '#3A6EA5',
+        'Ratificaciones'      => '#CEA845',
+        'Cumplimientos'       => '#7B5EA7',
+        'Bloqueo por permiso' => '#B5651D',
+    ];
 @endphp
 
 @section('content')
@@ -71,11 +79,13 @@
                 </div>
 
                 <div class="cal-leyenda">
-                    <span><i class="leyenda" style="background:#496163;"></i> Día inhábil</span>
-                    <span><i class="leyenda" style="background:#CEA845;"></i> Horario bloqueado</span>
+                    <span class="text-muted fw-bold">Días bloqueados:</span>
+                    @foreach ($modulosColor as $mod => $color)
+                        <span><i class="leyenda" style="background:{{ $color }};"></i> {{ $mod }}</span>
+                    @endforeach
                     <span><i class="leyenda" style="background:#8A9A9B;"></i> Conciliador</span>
                     <span id="leyendaJornada" style="display:none;"><i class="leyenda" style="background:#f2f3f5;"></i> Fuera de su jornada</span>
-                    <span class="ms-auto text-muted">Clic en un día para crear &middot; clic en un bloqueo para editarlo</span>
+                    <span class="ms-auto text-muted">Clic en un día para ver sus bloqueos, desbloquearlo o bloquearlo &middot; clic en un bloqueo para editarlo completo</span>
                 </div>
 
                 <div id="calZona" class="cal-zona" aria-busy="true">
@@ -266,10 +276,42 @@
                     </form>
 
                     {{-- Form aparte: un form no puede anidarse dentro de otro. --}}
+                    <form method="POST" id="formDesbloquearDia" action="" class="d-none">
+                        @csrf
+                        <input type="hidden" name="fecha" id="desbloquear_fecha">
+                        <input type="hidden" name="solo" id="desbloquear_solo">
+                    </form>
                     <form method="POST" id="formEliminar" action="" class="d-none">
                         @csrf
                         @method('DELETE')
                     </form>
+                </div>
+            </div>
+        </div>
+
+        {{-- Panel de un día: qué lo bloquea y qué se puede hacer con ese día. --}}
+        <div class="modal fade" id="modalDia" tabindex="-1" aria-hidden="true" aria-labelledby="diaTitulo">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header" style="background:#496163; color:#fff;">
+                        <h5 class="modal-title" id="diaTitulo">Día</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="diaEstado" class="mb-3"></div>
+                        <div id="diaBloqueos" class="dia-lista"></div>
+                        <hr>
+                        <div class="fw-bold text-dark mb-2"><i class="bi bi-lock"></i> Bloquear este día</div>
+                        <div class="d-flex flex-wrap gap-2" id="diaBloquear">
+                            @foreach ($modulosColor as $mod => $color)
+                                @continue($mod === 'Bloqueo por permiso')
+                                <button type="button" class="btn btn-sm btn-dia-bloquear" data-tipo="{{ $mod }}" style="border-color: {{ $color }}; color: {{ $color }};">
+                                    <i class="bi bi-lock-fill"></i> {{ $mod === 'Todos' ? 'Todo (todos los módulos)' : 'Solo '.$mod }}
+                                </button>
+                            @endforeach
+                        </div>
+                        <div class="small text-muted mt-2">Se abre el formulario con este día y el módulo elegido, para que ajustes horario o régimen.</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -281,6 +323,20 @@
     {{-- Los estilos del calendario viven en un solo archivo, compartido con la
          agenda del home: assets/css/calendario.css --}}
     <link href="{{ asset('assets/css/calendario.css') }}" rel="stylesheet">
+    <style>
+        /* Sombreado de los días bloqueados (eventos de fondo, uno por módulo). */
+        .cal-fc .fc-bg-event { opacity: .22; pointer-events: none; }
+        .cal-fc .fc-daygrid-day.dia-bloqueado .fc-daygrid-day-number { font-weight: 800; }
+        .dia-lista { display: grid; gap: 8px; }
+        .dia-item { border: 1px solid #E3E8E8; border-left: 5px solid var(--c, #496163); border-radius: 8px; padding: 8px 10px; }
+        .dia-item .dia-item-titulo { font-weight: 700; color: #2E3C3D; }
+        .dia-item .dia-item-meta { font-size: 12.5px; color: #5E6E6F; }
+        .dia-item .dia-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .dia-libre { border-radius: 8px; padding: 8px 12px; background: #E7F4EC; color: #1E6B3A; font-weight: 600; }
+        .dia-cerrado { border-radius: 8px; padding: 8px 12px; background: #FDECEA; color: #8A1C12; font-weight: 600; }
+        .btn-dia-bloquear { background: #fff; border: 1px solid; font-weight: 600; }
+        .btn-dia-bloquear:hover { background: #F4F6F6; }
+    </style>
 @endsection
 
 @section('page_js')
@@ -297,6 +353,8 @@
             var URL_ALTA     = "{{ route('bloqueoSede') }}";
             var URL_ALTA_CON = "{{ route('bloqueoConciliador') }}";
             var URL_EDITAR   = "{{ url('/bloqueo') }}";
+            var COLORES      = {!! json_encode($modulosColor) !!};
+            var MODULOS      = ['Audiencias', 'Ratificaciones', 'Cumplimientos'];
             var SEDE         = "{{ $sede->nombre }}";
             var HOY          = "{{ now()->toDateString() }}";
 
@@ -336,6 +394,93 @@
                 });
             }
 
+            // Un evento de fondo por bloqueo de la sede: el día (o el rango) se sombrea
+            // con el color del módulo. Los de conciliador van como píldora nada más.
+            function conFondo(data) {
+                var fondos = [];
+                data.forEach(function (e) {
+                    var p = e.extendedProps || {};
+                    if (p.ambito !== 'sede' || !p.fecha_inicio) { return; }
+                    var fin = new Date(p.fecha_final + 'T00:00:00');
+                    fin.setDate(fin.getDate() + 1);
+                    fondos.push({
+                        start: p.fecha_inicio,
+                        end: fin.getFullYear() + '-' + ('0' + (fin.getMonth() + 1)).slice(-2) + '-' + ('0' + fin.getDate()).slice(-2),
+                        allDay: true,
+                        display: 'background',
+                        backgroundColor: COLORES[p.modulo] || COLORES['Todos'],
+                        extendedProps: { fondo: true }
+                    });
+                });
+                return data.concat(fondos);
+            }
+
+            // Bloqueos (no los fondos) que tocan un día, de lo que ya está cargado.
+            function bloqueosDelDia(fecha) {
+                if (!calendario) { return []; }
+                var vistos = {};
+                return calendario.getEvents().filter(function (ev) {
+                    var p = ev.extendedProps || {};
+                    if (p.fondo || !p.bloqueo_id || vistos[p.bloqueo_id]) { return false; }
+                    if (p.fecha_inicio <= fecha && p.fecha_final >= fecha) { vistos[p.bloqueo_id] = true; return true; }
+                    return false;
+                });
+            }
+
+            function fechaLarga(fecha) {
+                var d = new Date(fecha + 'T00:00:00');
+                var dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+                return dias[d.getDay()] + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()] + ' de ' + d.getFullYear();
+            }
+
+            var modalDia = new bootstrap.Modal(document.getElementById('modalDia'));
+            var diaActual = null;
+
+            function abrirDia(fecha) {
+                diaActual = fecha;
+                var lista = bloqueosDelDia(fecha);
+                $('#diaTitulo').text(fechaLarga(fecha).replace(/^./, function (c) { return c.toUpperCase(); }));
+
+                var deSede = lista.filter(function (ev) { return ev.extendedProps.ambito === 'sede'; });
+                var cerrados = {};
+                deSede.forEach(function (ev) {
+                    var m = ev.extendedProps.modulo || 'Todos';
+                    if (m === 'Todos') { MODULOS.forEach(function (x) { cerrados[x] = true; }); } else { cerrados[m] = true; }
+                });
+                var abiertos = MODULOS.filter(function (m) { return !cerrados[m]; });
+                var $estado = $('#diaEstado').empty();
+                if (!deSede.length) {
+                    $estado.append($('<div class="dia-libre">').html('<i class="bi bi-unlock"></i> La sede no tiene bloqueos este día.'));
+                } else {
+                    $estado.append($('<div class="dia-cerrado">').text(
+                        'Bloqueado para: ' + MODULOS.filter(function (m) { return cerrados[m]; }).join(', ')
+                        + (abiertos.length ? ' · Abierto para: ' + abiertos.join(', ') : '')));
+                }
+
+                var $lista = $('#diaBloqueos').empty();
+                lista.forEach(function (ev) {
+                    var p = ev.extendedProps;
+                    var color = p.ambito === 'sede' ? (COLORES[p.modulo] || COLORES['Todos']) : '#8A9A9B';
+                    var $it = $('<div class="dia-item">').css('--c', color);
+                    $it.append($('<div class="dia-item-titulo">').text(
+                        (p.ambito === 'sede' ? (p.modulo || 'Todos') : (p.conciliador || 'Conciliador')) + ' · ' + (p.regimen === 'Inhabil' ? 'Inhábil' : 'No inhábil')));
+                    var rango = p.fecha_inicio === p.fecha_final
+                        ? 'Sólo este día'
+                        : 'Rango del ' + cortaDe(new Date(p.fecha_inicio + 'T00:00:00')) + ' al ' + cortaDe(new Date(p.fecha_final + 'T00:00:00'));
+                    var horario = p.jornada ? 'todo el día' : (p.horario_inicio || '').substring(0, 5) + ' a ' + (p.horario_final || '').substring(0, 5);
+                    $it.append($('<div class="dia-item-meta">').text(rango + ' · ' + horario + ' · registro #' + p.bloqueo_id));
+                    var $acc = $('<div class="dia-acciones">');
+                    $acc.append($('<button type="button" class="btn btn-sm btn-outline-success btn-desbloquear-dia">')
+                        .attr('data-id', p.bloqueo_id).attr('data-modulo', p.modulo || 'Todos').attr('data-ambito', p.ambito)
+                        .html('<i class="bi bi-unlock"></i> Desbloquear sólo este día'));
+                    $acc.append($('<button type="button" class="btn btn-sm btn-outline-secondary btn-editar-bloqueo">')
+                        .attr('data-id', p.bloqueo_id).html('<i class="bi bi-pencil"></i> Editar el bloqueo completo'));
+                    $it.append($acc);
+                    $lista.append($it);
+                });
+                modalDia.show();
+            }
+
             function tituloDe(d) { return MESES[d.getMonth()] + ' ' + d.getFullYear(); }
             function cortaDe(d)  { return d.getDate() + ' ' + CORTOS[d.getMonth()] + ' ' + d.getFullYear(); }
 
@@ -349,7 +494,7 @@
                 }
             }
 
-            function modoAlta(fecha) {
+            function modoAlta(fecha, tipo) {
                 $('#tituloModal').text('Nuevo bloqueo');
                 $('#form_method').val('');
                 $('#formBloqueo').attr('action', URL_ALTA);
@@ -374,7 +519,7 @@
                 $('#wrapper_dias_recurrentes').hide();
                 $('.chk-dia-semana').prop('checked', false);
 
-                $('#tipo').val('Todos');
+                $('#tipo').val(tipo || 'Todos');
                 $('#descripcion').val('Inhabil');
 
                 // El alta valida after_or_equal:today en el servidor.
@@ -491,7 +636,7 @@
                             // Bandera para que el esqueleto no parpadee en una respuesta
                             // que se resuelve en el mismo frame.
                             desdeCache = true;
-                            success(aplicarFiltro(cacheMeses[clave]));
+                            success(conFondo(aplicarFiltro(cacheMeses[clave])));
                             desdeCache = false;
                             return;
                         }
@@ -507,7 +652,7 @@
                             },
                             success: function (data) {
                                 cacheMeses[clave] = data;
-                                success(aplicarFiltro(data));
+                                success(conFondo(aplicarFiltro(data)));
                             },
                             error: function () {
                                 failure('No se pudieron cargar los bloqueos');
@@ -554,10 +699,22 @@
 
                     eventClick: function (info) {
                         info.jsEvent.preventDefault();
+                        if ((info.event.extendedProps || {}).fondo) { return; }
                         modoEdicion(info.event);
                     },
 
-                    dateClick: function (info) { modoAlta(info.dateStr); }
+                    // Clic en un día: si tiene bloqueos, el panel del día; si no, el alta directa.
+                    dateClick: function (info) {
+                        if (bloqueosDelDia(info.dateStr).length) { abrirDia(info.dateStr); } else { modoAlta(info.dateStr); }
+                    },
+
+                    // En la vista mes, el número del día va en negritas si la sede lo tiene bloqueado.
+                    eventsSet: function () {
+                        $('#calendarioSede .fc-daygrid-day').each(function () {
+                            var f = this.getAttribute('data-date');
+                            $(this).toggleClass('dia-bloqueado', !!f && bloqueosDelDia(f).some(function (ev) { return ev.extendedProps.ambito === 'sede'; }));
+                        });
+                    }
                 });
 
                 calendario.render();
@@ -657,6 +814,53 @@
                 if ($('#fecha_final').val() < $(this).val()) {
                     $('#fecha_final').val($(this).val());
                 }
+            });
+
+            // ---------------------------------------------------------------- panel del día
+            $(document).on('click', '.btn-dia-bloquear', function () {
+                var tipo = $(this).data('tipo');
+                modalDia.hide();
+                modoAlta(diaActual, tipo);
+            });
+
+            $(document).on('click', '.btn-editar-bloqueo', function () {
+                var id = String($(this).data('id'));
+                var ev = bloqueosDelDia(diaActual).filter(function (e) { return String(e.extendedProps.bloqueo_id) === id; })[0];
+                modalDia.hide();
+                if (ev) { modoEdicion(ev); }
+            });
+
+            $(document).on('click', '.btn-desbloquear-dia', function () {
+                var id = $(this).data('id');
+                var modulo = String($(this).data('modulo'));
+                var deSede = $(this).data('ambito') === 'sede';
+                var texto = fechaLarga(diaActual);
+                modalDia.hide();
+
+                var opciones = { '': modulo === 'Todos' ? 'Para todos los módulos' : 'Para ' + modulo };
+                if (deSede && modulo === 'Todos') {
+                    MODULOS.forEach(function (m) { opciones[m] = 'Sólo para ' + m + ' (los demás siguen bloqueados)'; });
+                }
+
+                Swal.fire({
+                    icon: 'question',
+                    title: '¿Desbloquear el ' + texto + '?',
+                    html: 'El resto del rango sigue bloqueado; sólo este día queda libre.',
+                    input: Object.keys(opciones).length > 1 ? 'select' : undefined,
+                    inputOptions: Object.keys(opciones).length > 1 ? opciones : undefined,
+                    inputValue: '',
+                    showCancelButton: true,
+                    reverseButtons: true,
+                    confirmButtonText: 'Sí, desbloquear',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#496163',
+                    cancelButtonColor: '#6c757d'
+                }).then(function (r) {
+                    if (!r.isConfirmed) { modalDia.show(); return; }
+                    $('#desbloquear_fecha').val(diaActual);
+                    $('#desbloquear_solo').val(r.value || '');
+                    $('#formDesbloquearDia').attr('action', URL_EDITAR + '/' + id + '/desbloquear-dia').removeClass('d-none').trigger('submit');
+                });
             });
 
             $(document).on('click', '#btnEliminar', function () {
