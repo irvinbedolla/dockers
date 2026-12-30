@@ -1029,6 +1029,32 @@ class AdministracionController extends Controller{
     }
 
     /**
+     * Quita un solo día de un bloqueo (Administración → Sedes → Calendario).
+     * Con "solo" y un bloqueo de "Todos", ese día se libera sólo para ese
+     * módulo. Ver App\Support\BloqueosSede.
+     */
+    public function desbloquearDia(Request $request, $id)
+    {
+        $bloqueo = DiasInhabiles::find($id);
+        if (!$bloqueo) {
+            return back()->withErrors('El bloqueo no existe.');
+        }
+
+        $datos = $request->validate([
+            'fecha' => 'required|date_format:Y-m-d',
+            'solo'  => 'nullable|in:'.implode(',', \App\Support\BloqueosSede::MODULOS),
+        ]);
+
+        try {
+            $mensaje = \App\Support\BloqueosSede::desbloquearDia($bloqueo, $datos['fecha'], $datos['solo'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors($e->getMessage());
+        }
+
+        return back()->with('success', $mensaje);
+    }
+
+    /**
      * Roles que esta pantalla administra. Deliberadamente no estan todos: no
      * lista Super Usuario, Administrador, Enlace, Registro, Turnos,
      * Estadistica ni los demas, asi que esas cuentas no se ven aqui aunque

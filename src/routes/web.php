@@ -516,6 +516,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/bloquear_conciliador',                [AdministracionController::class, 'bloqueoConciliador'])->name('bloqueoConciliador'); //bloquear por días u horas a conciliadores
         Route::get('administracion/sedes/{sede}/calendario', [AdministracionController::class, 'calendarioSede'])->name('sede.calendario'); //calendario de bloqueos de una sede
         Route::delete('/bloqueo/{id}',                      [AdministracionController::class, 'eliminarBloqueo'])->name('eliminarBloqueo'); //eliminar fechas bloqueadas(inhabiles)
+        Route::post('/bloqueo/{id}/desbloquear-dia',        [AdministracionController::class, 'desbloquearDia'])->name('desbloquearDia')->whereNumber('id'); //quitar un solo día de un bloqueo
         Route::put('/bloqueo/{id}',                         [AdministracionController::class, 'actualizarBloqueo'])->name('actualizarBloqueo'); //editar un bloqueo existente
         Route::get('/administracion/edit/{id}',             [AdministracionController::class, 'edit'])->name('administrador_usuarios_edit');
         Route::patch('/administracion/update/{post}',       [AdministracionController::class, 'update'])->name('usuarios_update');
