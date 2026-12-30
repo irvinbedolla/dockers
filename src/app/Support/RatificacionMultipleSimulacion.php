@@ -35,6 +35,7 @@ class RatificacionMultipleSimulacion
         'convenio'   => 'Convenio de ratificación',
         'acta'       => 'Acta de audiencia',
         'constancia' => 'Constancia de cumplimiento',
+        'incumplimiento' => 'Constancia de incumplimiento',
     ];
 
     private const POR_CAPTURAR = '[POR CAPTURAR]';
@@ -67,12 +68,13 @@ class RatificacionMultipleSimulacion
             'convenio'   => view('PDF/convenioRatificacion', $d['convenio'])->render(),
             'acta'       => view('PDF/ActaAudiencia', $d['acta'])->render(),
             'constancia' => view('PDF/ConstanciaCumplimiento', $d['constancia'])->render(),
+            'incumplimiento' => view('PDF/Incumplimiento', $d['incumplimiento'])->render(),
         };
 
         return self::conMarca($html, 'a4');
     }
 
-    /** Los tres documentos de un trabajador, en un solo PDF. */
+    /** Todos los documentos de un trabajador, en un solo PDF. */
     public static function trabajador(RatificacionMultiplePrueba $prueba, RatificacionMultiplePruebaTrabajador $t): string
     {
         return UnirPdf::unir(array_map(fn ($tipo) => self::documento($prueba, $t, $tipo), array_keys(self::DOCUMENTOS)));
@@ -270,7 +272,7 @@ class RatificacionMultipleSimulacion
     {
         $sede = FolioCita::SEDES[$prueba->delegacion] ?? 'SIM';
 
-        return 'PRUEBA/'.$sede.'/RAT/'.$prueba->fecha_audiencia->year.'/'.str_pad((string) $prueba->id, 4, '0', STR_PAD_LEFT).'-'.str_pad((string) $t->numero, 3, '0', STR_PAD_LEFT);
+        return 'PRUEBA/'.$sede.'/RAT/'.$prueba->created_at->year.'/'.str_pad((string) $prueba->id, 4, '0', STR_PAD_LEFT).'-'.str_pad((string) $t->numero, 3, '0', STR_PAD_LEFT);
     }
 
     /** Variables de cada plantilla, como las arma TurnosController para una ratificación real. */
@@ -280,7 +282,9 @@ class RatificacionMultipleSimulacion
         $r = $t->datos;
         $cita = self::cita($prueba, $t);
         $hora = $cita['hora'];
-        $fechaCita = $cita['fecha'];
+        // Fecha de captura de los documentos: el día que se subió el Excel (la cita
+        // de la agenda se muestra aparte, en la tabla y en el acuse).
+        $fechaCaptura = $prueba->created_at->copy()->startOfDay();
         $partes = CitaPatronal::desglosarNombre($t->nombre_completo);
         $empresa = $prueba->empresa ?: self::POR_CAPTURAR;
         $dom = $prueba->encabezado['domicilio'] ?? [];
@@ -292,7 +296,7 @@ class RatificacionMultipleSimulacion
             'id'                       => $t->id,
             'NUE'                      => self::nue($prueba, $t),
             'delegacion'               => $prueba->delegacion,
-            'fecha'                    => $fechaCita->toDateString(),
+            'fecha'                    => $fechaCaptura->toDateString(),
             'hora'                     => $hora->format('H:i'),
             'trabajador'               => $partes['nombre'] ?? $t->nombre_completo,
             'primero_trabajador'       => $partes['primer_apellido'] ?? null,
@@ -301,6 +305,8 @@ class RatificacionMultipleSimulacion
             'nombre_empresa'           => $empresa,
             'primero_empresa'          => null,
             'segundo_empresa'          => null,
+            'primera_empresa'          => null,
+            'segunda_empresa'          => null,
             'tipo_identificacion'      => 'Credencial de elector',
             'num_identificacion'       => self::POR_CAPTURAR,
             'fecha_inicio'             => $r['fecha_ingreso'] ?? null,
@@ -353,12 +359,12 @@ class RatificacionMultipleSimulacion
         $pago = (object) [
             'id_solicitud' => $t->id,
             'descripcion'  => 'Pago 1',
-            'fecha'        => $fechaCita->toDateString(),
+            'fecha'        => $fechaCaptura->toDateString(),
             'hora'         => $hora->format('H:i'),
             'monto'        => $neto,
             'observaciones' => 'Pago en una sola exhibición (simulado)',
-            'fecha_conclucion' => $fechaCita->toDateString(),
-            'updated_at'   => $hora->copy(),
+            'fecha_conclucion' => $fechaCaptura->toDateString(),
+            'updated_at'   => $fechaCaptura->copy()->setTimeFrom($hora),
         ];
         $pagos = new Collection([$pago]);
 
@@ -409,6 +415,10 @@ class RatificacionMultipleSimulacion
             'constancia' => $comun + [
                 'pagos'    => $pagos,
                 'delegado' => $delegado,
+            ],
+            'incumplimiento' => $comun + [
+                'salario_diario' => $salario,
+                'pagos'          => $pago,
             ],
         ];
     }
