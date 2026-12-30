@@ -52,6 +52,13 @@ class RatificacionMultipleController extends Controller
      */
     public const EN_GENERAR_CITA = false;
 
+    /**
+     * ¿La solicitud real ya está abierta al público? Mientras sea false,
+     * /ratificacion-multiple muestra "Próximamente" y sólo funciona el modo
+     * prueba (?prueba=1 con sesión de Super Usuario), que no agenda nada.
+     */
+    public const EN_LINEA = false;
+
     private const CARPETA = 'ratificaciones_multiples';
 
     /** El formato vacío que se descarga desde la página. */
@@ -66,6 +73,9 @@ class RatificacionMultipleController extends Controller
     public function formulario(Request $request)
     {
         $prueba = $request->boolean('prueba') && self::puedeProbar();
+        if (! $prueba && ! self::EN_LINEA) {
+            return view('ratificacion_multiple.proximamente');
+        }
         if (! $prueba && ! config('app.citas_en_linea')) {
             return redirect()->route('citas.fuera_servicio');
         }
@@ -98,6 +108,9 @@ class RatificacionMultipleController extends Controller
     public function revisar(Request $request)
     {
         $prueba = $request->boolean('prueba') && self::puedeProbar();
+        if (! $prueba && ! self::EN_LINEA) {
+            return redirect()->route('ratificacion_multiple');
+        }
         if (! $prueba && ! config('app.citas_en_linea')) {
             return redirect()->route('citas.fuera_servicio');
         }
@@ -211,6 +224,11 @@ class RatificacionMultipleController extends Controller
         $datos = $pendiente['datos'];
         if (! empty($pendiente['prueba'])) {
             return $this->guardarPrueba($pendiente);
+        }
+        if (! self::EN_LINEA) {
+            session()->forget(self::SESION);
+
+            return redirect()->route('ratificacion_multiple');
         }
         [$poder, $error] = CitaPatronal::poderElegible($datos['poder_folio']);
         if ($error) {

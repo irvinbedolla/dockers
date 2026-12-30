@@ -839,7 +839,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/{prueba}/solicitud', 'escrito')->name('solicitud')->whereNumber('prueba');
             Route::get('/{prueba}/lote', 'lote')->name('lote')->whereNumber('prueba');
             Route::get('/{prueba}/trabajador/{trabajador}', 'trabajador')->name('trabajador')->whereNumber(['prueba', 'trabajador']);
-            Route::get('/{prueba}/trabajador/{trabajador}/{tipo}', 'documento')->name('documento')->whereNumber(['prueba', 'trabajador'])->whereIn('tipo', ['convenio', 'acta', 'constancia']);
+            Route::get('/{prueba}/trabajador/{trabajador}/{tipo}', 'documento')->name('documento')->whereNumber(['prueba', 'trabajador'])->whereIn('tipo', ['convenio', 'acta', 'constancia', 'incumplimiento']);
         });
 
     // La cita de la ratificación expiró hoy (llegó tarde) y la persona sí está: vuelve a la fila.

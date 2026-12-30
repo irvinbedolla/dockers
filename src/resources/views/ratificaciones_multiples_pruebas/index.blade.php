@@ -71,7 +71,7 @@
                 </div>
                 <div class="rmp-ancho small" style="color: var(--tn-tenue);">
                     <i class="bi bi-shuffle"></i> Las citas y los ratificadores salen de la agenda de la sede a partir de la fecha propuesta (sólo se consulta, no se aparta nada),
-                    y los conciliadores se asignan al azar: uno por cada {{ \App\Support\RatificacionMultipleSimulacion::TRABAJADORES_POR_CONCILIADOR }} trabajadores, y nunca dos a la misma hora con el mismo.
+                    y los trabajadores se reparten al azar y parejo entre todos los conciliadores de la sede (nunca dos a la misma hora con el mismo, si alcanzan).
                 </div>
             </div>
         </form>

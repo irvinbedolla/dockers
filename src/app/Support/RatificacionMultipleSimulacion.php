@@ -27,7 +27,7 @@ use Illuminate\Support\Collection;
  * asignar() simula el reparto: a cada trabajador, su cita con su
  * ratificador(a) (la agenda real de la sede, sólo leída: los mismos módulos
  * y horarios que usaría la solicitud en línea) y un(a) conciliador(a) al
- * azar; los conciliadores son más mientras más trabajadores haya.
+ * azar, repartidos parejo entre TODOS los conciliadores de la sede.
  */
 class RatificacionMultipleSimulacion
 {
@@ -35,12 +35,10 @@ class RatificacionMultipleSimulacion
         'convenio'   => 'Convenio de ratificación',
         'acta'       => 'Acta de audiencia',
         'constancia' => 'Constancia de cumplimiento',
+        'incumplimiento' => 'Constancia de incumplimiento',
     ];
 
     private const POR_CAPTURAR = '[POR CAPTURAR]';
-
-    /** Un(a) conciliador(a) por cada tantos trabajadores (y nunca menos que los que coinciden a la misma hora). */
-    public const TRABAJADORES_POR_CONCILIADOR = 5;
 
     /** Delegado de la sede (sólo lectura, como lo busca el convenio real). */
     private const DELEGADOS_ESPECIALES = ['Zitácuaro' => 11, 'Lázaro Cárdenas' => 43, 'Sahuayo' => 26];
@@ -67,12 +65,13 @@ class RatificacionMultipleSimulacion
             'convenio'   => view('PDF/convenioRatificacion', $d['convenio'])->render(),
             'acta'       => view('PDF/ActaAudiencia', $d['acta'])->render(),
             'constancia' => view('PDF/ConstanciaCumplimiento', $d['constancia'])->render(),
+            'incumplimiento' => view('PDF/Incumplimiento', $d['incumplimiento'])->render(),
         };
 
         return self::conMarca($html, 'a4');
     }
 
-    /** Los tres documentos de un trabajador, en un solo PDF. */
+    /** Todos los documentos de un trabajador, en un solo PDF. */
     public static function trabajador(RatificacionMultiplePrueba $prueba, RatificacionMultiplePruebaTrabajador $t): string
     {
         return UnirPdf::unir(array_map(fn ($tipo) => self::documento($prueba, $t, $tipo), array_keys(self::DOCUMENTOS)));
@@ -223,16 +222,16 @@ class RatificacionMultipleSimulacion
         }
         $citas = array_values(array_slice($citas, 0, $n));
 
-        // 2. Conciliadores al azar: uno por cada TRABAJADORES_POR_CONCILIADOR y al menos tantos como
-        //    trabajadores coincidan a la misma hora (para que nadie tenga dos a la vez).
-        $simultaneos = max(array_count_values(array_map(fn ($c) => $c['fecha'].' '.$c['hora'], $citas)));
-        $querer = max((int) ceil($n / self::TRABAJADORES_POR_CONCILIADOR), $simultaneos);
+        // 2. Conciliadores: TODOS los de la sede, en orden al azar, y los trabajadores se reparten
+        //    parejo entre ellos (a nadie le toca uno más que a otro). Al recorrer las citas en
+        //    orden, a la misma hora siempre salen conciliadores distintos si alcanzan.
         $pool = self::personas('Conciliador', $prueba->delegacion);
+        $simultaneos = max(array_count_values(array_map(fn ($c) => $c['fecha'].' '.$c['hora'], $citas)));
         $conciliadores = $pool->isNotEmpty()
-            ? $pool->take($querer)->values()
-            : collect(range(1, $querer))->map(fn ($k) => ['id' => null, 'name' => 'CONCILIADOR(A) DE PRUEBA '.$k]);
+            ? $pool
+            : collect(range(1, max(3, $simultaneos)))->map(fn ($k) => ['id' => null, 'name' => 'CONCILIADOR(A) DE PRUEBA '.$k]);
 
-        // Se recorren las citas en orden; a la misma hora, conciliadores distintos.
+        // Se recorren las citas en orden de día y hora.
         $orden = array_keys($citas);
         usort($orden, fn ($a, $b) => strcmp($citas[$a]['fecha'].$citas[$a]['hora'], $citas[$b]['fecha'].$citas[$b]['hora']) ?: $a <=> $b);
         $k = 0;
@@ -252,7 +251,7 @@ class RatificacionMultipleSimulacion
             'fecha_audiencia'    => $primera['fecha'],
             'hora_inicio'        => $primera['hora'].':00',
             'minutos'            => RatificacionMultiple::MINUTOS_CITA,
-            'conciliador_nombre' => $conciliadores->count().' asignados al azar',
+            'conciliador_nombre' => min($n, $conciliadores->count()).' de '.$conciliadores->count().' conciliadores, al azar',
         ]);
     }
 
@@ -270,7 +269,7 @@ class RatificacionMultipleSimulacion
     {
         $sede = FolioCita::SEDES[$prueba->delegacion] ?? 'SIM';
 
-        return 'PRUEBA/'.$sede.'/RAT/'.$prueba->fecha_audiencia->year.'/'.str_pad((string) $prueba->id, 4, '0', STR_PAD_LEFT).'-'.str_pad((string) $t->numero, 3, '0', STR_PAD_LEFT);
+        return 'PRUEBA/'.$sede.'/RAT/'.$prueba->created_at->year.'/'.str_pad((string) $prueba->id, 4, '0', STR_PAD_LEFT).'-'.str_pad((string) $t->numero, 3, '0', STR_PAD_LEFT);
     }
 
     /** Variables de cada plantilla, como las arma TurnosController para una ratificación real. */
@@ -280,7 +279,9 @@ class RatificacionMultipleSimulacion
         $r = $t->datos;
         $cita = self::cita($prueba, $t);
         $hora = $cita['hora'];
-        $fechaCita = $cita['fecha'];
+        // Fecha de captura de los documentos: el día que se subió el Excel (la cita
+        // de la agenda se muestra aparte, en la tabla y en el acuse).
+        $fechaCaptura = $prueba->created_at->copy()->startOfDay();
         $partes = CitaPatronal::desglosarNombre($t->nombre_completo);
         $empresa = $prueba->empresa ?: self::POR_CAPTURAR;
         $dom = $prueba->encabezado['domicilio'] ?? [];
@@ -292,7 +293,7 @@ class RatificacionMultipleSimulacion
             'id'                       => $t->id,
             'NUE'                      => self::nue($prueba, $t),
             'delegacion'               => $prueba->delegacion,
-            'fecha'                    => $fechaCita->toDateString(),
+            'fecha'                    => $fechaCaptura->toDateString(),
             'hora'                     => $hora->format('H:i'),
             'trabajador'               => $partes['nombre'] ?? $t->nombre_completo,
             'primero_trabajador'       => $partes['primer_apellido'] ?? null,
@@ -301,6 +302,8 @@ class RatificacionMultipleSimulacion
             'nombre_empresa'           => $empresa,
             'primero_empresa'          => null,
             'segundo_empresa'          => null,
+            'primera_empresa'          => null,
+            'segunda_empresa'          => null,
             'tipo_identificacion'      => 'Credencial de elector',
             'num_identificacion'       => self::POR_CAPTURAR,
             'fecha_inicio'             => $r['fecha_ingreso'] ?? null,
@@ -353,12 +356,12 @@ class RatificacionMultipleSimulacion
         $pago = (object) [
             'id_solicitud' => $t->id,
             'descripcion'  => 'Pago 1',
-            'fecha'        => $fechaCita->toDateString(),
+            'fecha'        => $fechaCaptura->toDateString(),
             'hora'         => $hora->format('H:i'),
             'monto'        => $neto,
             'observaciones' => 'Pago en una sola exhibición (simulado)',
-            'fecha_conclucion' => $fechaCita->toDateString(),
-            'updated_at'   => $hora->copy(),
+            'fecha_conclucion' => $fechaCaptura->toDateString(),
+            'updated_at'   => $fechaCaptura->copy()->setTimeFrom($hora),
         ];
         $pagos = new Collection([$pago]);
 
@@ -409,6 +412,10 @@ class RatificacionMultipleSimulacion
             'constancia' => $comun + [
                 'pagos'    => $pagos,
                 'delegado' => $delegado,
+            ],
+            'incumplimiento' => $comun + [
+                'salario_diario' => $salario,
+                'pagos'          => $pago,
             ],
         ];
     }

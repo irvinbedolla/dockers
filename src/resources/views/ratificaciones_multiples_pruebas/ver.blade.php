@@ -97,7 +97,7 @@
                                         @foreach (Sim::DOCUMENTOS as $k => $nombre)
                                             <a class="btn btn-outline-secondary" href="{{ route('rm_pruebas.documento', [$prueba, $t, $k]) }}" target="_blank">{{ $nombre }}</a>
                                         @endforeach
-                                        <a class="btn btn-outline-primary" href="{{ route('rm_pruebas.trabajador', [$prueba, $t]) }}" target="_blank"><i class="bi bi-files"></i> Los 3</a>
+                                        <a class="btn btn-outline-primary" href="{{ route('rm_pruebas.trabajador', [$prueba, $t]) }}" target="_blank"><i class="bi bi-files"></i> Todos</a>
                                     </div>
                                 </td>
                             </tr>
@@ -106,7 +106,7 @@
                 </table>
             </div>
             <p class="small mt-2 mb-0" style="color: var(--tn-tenue);">
-                Los documentos usan las mismas plantillas de la ratificación. Lo que el Excel no trae y se captura en ventanilla
+                Los documentos usan las mismas plantillas de la ratificación y llevan como fecha de captura el día en que se subió el Excel ({{ $prueba->created_at->format('d/m/Y') }}). Lo que el Excel no trae y se captura en ventanilla
                 (identificación del trabajador, horario, días de descanso) aparece como <b>[POR CAPTURAR]</b>.
             </p>
         </div>
